@@ -903,7 +903,7 @@ returns a context per variant (see [BitKilnPaletteSwap](docs/classes/BitKilnPale
 
 ## Support
 
-Found a bug or have an idea? [Open an issue](https://github.com/Reshiramoo/bitkiln/issues) and mention
+Found a bug or have an idea? [Open an issue](https://github.com/sunpatchstudio/bitkiln/issues) and mention
 your Godot and BitKiln versions. For anything else, email
 [support@reshiramoo.com](mailto:support@reshiramoo.com).
 
