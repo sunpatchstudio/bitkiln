@@ -36,7 +36,7 @@ Also keep the image with its original colors, as a variant named "original".
 <a id="property-palettes"></a>
 ### Array[[Texture2D](https://docs.godotengine.org/en/stable/classes/class_texture2d.html)] palettes = `[]`
 
-One variant each. Two-row palettes map row 0 to row 1; one-row palettes replace the colors of [base_palette](#property-base_palette), in order; an empty (transparent) slot between them erases its color.
+One variant each. Two-row palettes map row 0 to row 1; one-row palettes replace the colors of [base_palette](#property-base_palette), in order. With fewer colors than the base, an empty (transparent) slot between them erases its color.
 
 ---
 

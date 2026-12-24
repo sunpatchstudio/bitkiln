@@ -22,6 +22,8 @@ Runs [BitKilnRecipe](BitKilnRecipe.md)s and writes their outputs.
 | [Image](https://docs.godotengine.org/en/stable/classes/class_image.html) | [load_texture_image](#method-load_texture_image)(texture: [Texture2D](https://docs.godotengine.org/en/stable/classes/class_texture2d.html)) static |
 | Array[Dictionary] | [output_groups](#method-output_groups)(recipe: [BitKilnRecipe](BitKilnRecipe.md)) static |
 | [Image](https://docs.godotengine.org/en/stable/classes/class_image.html) | [palette_image](#method-palette_image)(buffer: [BitKilnBuffer](BitKilnBuffer.md)) static |
+| String | [load_problem](#method-load_problem)(path: String, seen: Dictionary = {}) static |
+| PackedStringArray | [op_textures](#method-op_textures)(recipe: [BitKilnRecipe](BitKilnRecipe.md), output: [BitKilnOutput](BitKilnOutput.md) = null) static |
 | PackedStringArray | [planned_files](#method-planned_files)(recipe: [BitKilnRecipe](BitKilnRecipe.md)) static |
 | Dictionary | [planned_keys](#method-planned_keys)(recipe: [BitKilnRecipe](BitKilnRecipe.md)) static |
 | Array[[BitKilnContext](BitKilnContext.md)] | [run](#method-run)(recipe: [BitKilnRecipe](BitKilnRecipe.md), op_count: int = -1, source_index: int = 0, skip: Array[[BitKilnOp](BitKilnOp.md)] = []) static |
@@ -99,6 +101,20 @@ The recipe's outputs grouped by the ops they leave out: `{"skip": Array[BitKilnO
 ### [Image](https://docs.godotengine.org/en/stable/classes/class_image.html) palette_image(buffer: [BitKilnBuffer](BitKilnBuffer.md)) static
 
 Every distinct color of `buffer`, opaque, darkest first, as a one-row image.
+
+---
+
+<a id="method-load_problem"></a>
+### String load_problem(path: String, seen: Dictionary = {}) static
+
+Why the recipe saved at `path` can't be baked as it was made, or `""`: a file it uses is gone or can't be imported, or an op's script doesn't compile. The editor loads such a recipe anyway, without the source or op, and baking that would replace good files with blank or wrong ones.
+
+---
+
+<a id="method-op_textures"></a>
+### PackedStringArray op_textures(recipe: [BitKilnRecipe](BitKilnRecipe.md), output: [BitKilnOutput](BitKilnOutput.md) = null) static
+
+The files of every texture `recipe`'s ops use, also through other resources (a saved op's palette, a material's lookup texture). With `output`, only those read to write it: by enabled ops it doesn't leave out.
 
 ---
 

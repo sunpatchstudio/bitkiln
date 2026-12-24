@@ -171,7 +171,7 @@ file name without extension), `{recipe}` (the recipe's file name) and `{variant}
 and the variant's name, or nothing). Without a source, `{dir}` and `{name}` come from the recipe
 itself, minus a `_kiln` suffix (`spark_kiln.tres` bakes `spark.png`). The default is
 `{out}{variant}.png`. A recipe never
-overwrites any of its sources or itself, and files whose bytes didn't change aren't rewritten (so they don't
+overwrites its sources, itself, or a palette or texture read by the ops that make the output, and files whose bytes didn't change aren't rewritten (so they don't
 reimport for nothing).
 
 Each output has an **Ops Used by This Output** checklist in the Inspector. Uncheck ops to leave
@@ -265,7 +265,8 @@ Palette Swap reads palettes in two forms:
   their replacements.
 - **One row** of replacements for the colors in the op's `base_palette`, in the same order. Lospec
   palettes work this way: BitKiln imports `.hex`, `.gpl` (GIMP, Aseprite) and `.pal` (JASC) files
-  as one-row textures, so you can drop them straight into the project.
+  as one-row textures, so you can drop them straight into the project. With fewer colors than the
+  base, empty slots between them erase the base color in their place.
 
 Make and recolor them in the [Palette editor](#palette-editor): on a Palette Swap, **New Swap
 Palette** starts one from the source's colors (or a copy of the base palette) for you to
@@ -801,6 +802,9 @@ godot --headless --script res://addons/bitkiln/tools/bake_all.gd
 
 It exits with code 1 if a recipe fails or can't be loaded. Canvas Texture, Sprite Frames and Tile Set outputs need the
 editor to import their PNGs first, and Bake Material needs a renderer, so this script skips them.
+Folders with a `.gdignore` are left out. If a recipe's source is another recipe's output and baked
+files aren't committed, run both commands once per link of the chain: until the first recipe has
+baked and its PNG is imported, the next one fails.
 
 ### Import checks
 
@@ -886,7 +890,7 @@ returns a context per variant (see [BitKilnPaletteSwap](docs/classes/BitKilnPale
 | Outlines, shadows or glows are cut off | They have nowhere to go: put a [BitKilnPad](docs/classes/BitKilnPad.md) before them. On sheets, ops stop at frame edges on purpose. |
 | A recipe didn't bake again after I changed the source | `auto_bake` is off, or Godot hasn't reimported the file yet (it does when the editor window regains focus). Click **Bake** to force it. |
 | "the color PNG isn't imported yet; bake again" | A Sprite Frames, Canvas Texture or Tile Set output needs its PNG imported first. Bake once more. |
-| A recipe has a red icon and never bakes | It can't load: an image, op or palette it uses was deleted or moved. The Output panel names the file. |
+| A recipe shows as failed and won't bake | An image, palette or op it uses was deleted or moved. The log names the file: put it back, or pick another one and save the recipe. BitKiln writes nothing until then, so the last good files stay. |
 | Every recipe shows as changed after cloning the project | Bake records live in `.godot/editor`, which isn't committed. **Bake All Stale** once, or run `addons/bitkiln/tools/bake_all.gd` in CI. |
 | Bake Material does nothing in a build script | It needs a renderer, so `--headless` runs skip it with a warning. Bake it in the editor. |
 | The preview is slow | Large sheets with 4× scalers or RotSprite take a while. Turn those ops off with their **Enabled** switch while tuning the others. |
