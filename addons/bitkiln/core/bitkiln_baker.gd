@@ -396,13 +396,28 @@ static func _collect_textures(value: Variant, result: PackedStringArray, seen: D
 				_collect_textures(value.get(property.name), result, seen)
 
 
-## Why the recipe saved at [param path] can't be baked as it was made, or "": a file it uses
-## is gone or can't be imported, or an op's script doesn't compile. The editor loads such a recipe anyway, without
-## the source or op, and baking that would replace good files with blank or wrong ones.
-static func load_problem(path: String, seen := {}) -> String:
+## Why the recipe saved at [param path] can't be baked as it was made, or "" (the first of
+## [method load_problems]).
+static func load_problem(path: String) -> String:
+	var problems := load_problems(path)
+	return "" if problems.is_empty() else problems.values()[0]
+
+
+## What keeps the recipe saved at [param path] from being baked as it was made: file -> message,
+## for every file it uses that is gone or isn't imported as a texture, and every script that
+## doesn't compile. The editor loads such a recipe anyway, without the source or op, and baking
+## that would replace good files with blank or wrong ones.
+static func load_problems(path: String) -> Dictionary:
+	var problems := {}
+	_find_problems(path, problems, {})
+	return problems
+
+
+static func _find_problems(path: String, problems: Dictionary, seen: Dictionary) -> void:
 	if path.is_empty() or "::" in path or seen.has(path) or not FileAccess.file_exists(path):
-		return ""
+		return
 	seen[path] = true
+	var user := path.get_file()
 	for dependency in ResourceLoader.get_dependencies(path):
 		var parts := dependency.split("::")
 		var file := parts[parts.size() - 1]
@@ -413,20 +428,38 @@ static func load_problem(path: String, seen := {}) -> String:
 		if not file.begins_with("res://"):
 			continue
 		if not FileAccess.file_exists(file):
-			return "%s uses %s, which is missing." % [path.get_file(), file]
-		if file.get_extension() == "gd":
-			var script := load(file) as Script
-			if script == null or script.get_instance_base_type().is_empty():
-				return "%s uses %s, which doesn't compile." % [path.get_file(), file]
+			problems[file] = "%s uses %s, which is missing." % [user, file]
+		elif file.get_extension() == "gd":
+			if not _compiles(load(file) as Script):
+				problems[file] = "%s uses %s, which doesn't compile." % [user, file]
 		elif file.get_extension() in ["tres", "res"]:
-			var problem := load_problem(file, seen)
-			if not problem.is_empty():
-				return problem
+			_find_problems(file, problems, seen)
 		elif file.get_extension().to_lower() in IMAGE_EXTENSIONS:
 			var import := ConfigFile.new()
-			if import.load(file + ".import") != OK or import.get_value("remap", "valid", true) == false:
-				return "%s uses %s, which isn't imported (is it a real image?)." % [path.get_file(), file]
-	return ""
+			var importer := ""
+			if import.load(file + ".import") == OK and import.get_value("remap", "valid", true) != false:
+				importer = import.get_value("remap", "importer", "")
+			if importer.is_empty():
+				problems[file] = "%s uses %s, which isn't imported (is it a real image?)." % [user, file]
+			elif importer in ["keep", "skip"] or importer == "image" and _wants_texture(path, file):
+				problems[file] = "%s uses %s, which isn't imported as a texture; change that in the Import dock." % [user, file]
+
+
+## Whether [param script] can run as part of an op. The editor doesn't run scripts without
+## @tool, so for those (an op's helper resources) it can only tell that they were read.
+static func _compiles(script: Script) -> bool:
+	if script == null or script.get_instance_base_type().is_empty():
+		return false
+	var tool := script.source_code.begins_with("@tool") or "\n@tool" in script.source_code
+	return not tool or script.can_instantiate() or script.is_abstract()
+
+
+## Whether the text resource at [param path] uses [param file] as a texture, not as an [Image].
+static func _wants_texture(path: String, file: String) -> bool:
+	for line in FileAccess.get_file_as_string(path).split("\n"):
+		if line.begins_with("[ext_resource") and 'path="%s"' % file in line:
+			return 'type="Texture2D"' in line
+	return false
 
 
 ## The files [param recipe] is made of, which its outputs must not replace: every source

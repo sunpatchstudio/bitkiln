@@ -69,7 +69,9 @@ for name in "${names[@]}"; do
 			output=$("$godot" --headless --path "$project" --script "res://tests/$name.gd" --quit-after 2000 2>&1)
 			;;
 	esac
-	if grep -q "^FAILURES: 0$" <<< "$output" && ! grep -q "SCRIPT ERROR" <<< "$output"; then
+	# A test that breaks a script on purpose says "Expects script errors".
+	if grep -q "^FAILURES: 0$" <<< "$output" \
+			&& { ! grep -q "SCRIPT ERROR" <<< "$output" || grep -q "Expects script errors" "$here/$name.gd"; }; then
 		echo "ok    $name"
 	else
 		echo "FAIL  $name"
