@@ -18,9 +18,25 @@ var _recipe_paths := PackedStringArray()
 var _fingerprints := ConfigFile.new() # recipe path -> fingerprint of the last successful bake
 var _errors := {} # recipe path -> true when its last bake failed
 var _recipe_files := {} # resource path -> [modified time, is a recipe]
-## PNG just written and about to be reimported -> the recipes that led to it, one feeding the
-## next. A recipe isn't baked again by a file it had a part in, so chains can't loop.
+## PNG just written and about to be reimported -> its [Chain]: how one change led to it.
 var _written_by := {}
+
+
+## The files and recipes that led to an automatic bake, one feeding the next. When a chain
+## comes back to a file it already went through, the recipes in it don't bake again, so loops stop.
+class Chain:
+	var files := PackedStringArray()
+	var recipes := PackedStringArray()
+
+	func with(file: String, recipe := "") -> Chain:
+		var longer := Chain.new()
+		longer.files = files.duplicate()
+		longer.recipes = recipes.duplicate()
+		if not file.is_empty():
+			longer.files.append(file)
+		if not recipe.is_empty():
+			longer.recipes.append(recipe)
+		return longer
 
 
 func _init() -> void:
@@ -74,8 +90,8 @@ func get_status(recipe: BitKilnRecipe) -> Status:
 
 ## Bakes [param recipe], imports the files it wrote and builds its CanvasTexture, SpriteFrames
 ## and TileSet outputs. When it creates folders, it waits for a filesystem scan: await it.
-## [param chain] is the recipes whose outputs led to this bake, when it's an automatic one.
-func bake(recipe: BitKilnRecipe, chain := PackedStringArray()) -> BitKilnBaker.Result:
+## [param chain] is what led to this bake, when it's an automatic one.
+func bake(recipe: BitKilnRecipe, chain := Chain.new()) -> BitKilnBaker.Result:
 	# Files written last time whose place changed (a new output layout, a renamed source or
 	# output) are moved there first, with their import settings and UIDs, so scenes and
 	# resources using them keep working.
@@ -107,7 +123,7 @@ func bake(recipe: BitKilnRecipe, chain := PackedStringArray()) -> BitKilnBaker.R
 	for path in result.written:
 		if path.get_extension() == "png": # GIFs aren't imported
 			to_import.append(path)
-			_written_by[path] = chain + PackedStringArray([recipe.resource_path])
+			_written_by[path] = chain.with("", recipe.resource_path)
 	for k in range(1, moved.size(), 2):
 		if moved[k].get_extension() != "tres" and not moved[k] in to_import:
 			to_import.append(moved[k])
@@ -220,17 +236,20 @@ static func _is_imported(path: String) -> bool:
 ## Called with the files the editor just reimported: recipes with auto bake on that use
 ## one of them bake again, unless that file is their own doing (see [member _written_by]).
 func on_resources_reimported(paths: PackedStringArray) -> void:
-	var chains := {} # changed file -> the recipes that led to it; none when it changed by hand
+	var chains := {} # changed file -> what led to it; an empty chain when it changed by hand
 	for path in paths:
-		chains[path] = _written_by.get(path, PackedStringArray())
+		chains[path] = _written_by.get(path, Chain.new())
 		_written_by.erase(path)
 	for recipe_path in _recipe_paths:
 		var recipe := load_recipe(recipe_path)
 		if recipe == null or not recipe.auto_bake:
 			continue
 		for dependency in dependencies(recipe):
-			if chains.has(dependency) and not recipe_path in chains[dependency]:
-				_bake_later.call_deferred(recipe_path, chains[dependency])
+			if not chains.has(dependency):
+				continue
+			var chain: Chain = chains[dependency]
+			if not (dependency in chain.files and recipe_path in chain.recipes):
+				_bake_later.call_deferred(recipe_path, chain.with(dependency))
 				break
 
 
@@ -315,7 +334,7 @@ func _outputs_exist(recipe: BitKilnRecipe) -> bool:
 	return true
 
 
-func _bake_later(recipe_path: String, chain: PackedStringArray) -> void:
+func _bake_later(recipe_path: String, chain: Chain) -> void:
 	# Deferred calls run while the editor flushes its message queue, where reimporting the
 	# outputs can't show its progress dialog: bake on the next frame instead.
 	await (Engine.get_main_loop() as SceneTree).process_frame

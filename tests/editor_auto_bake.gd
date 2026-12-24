@@ -35,3 +35,14 @@ func run() -> void:
 	await wait(80)
 	check(_pixel("res://net/out.png", 0, 0).is_equal_approx(Color.BLUE) and _pixel("res://net/out.png", 3, 0).is_equal_approx(Color.BLUE),
 		"a recipe at the end of two chains gets both")
+
+	# A recipe with two sources, one made from its own output of the other: no loop, so it bakes twice.
+	var hero := await import_png("res://two/hero.png", solid(4, 4, Color.RED))
+	var hero_x2 := await import_png("res://two/hero_x2.png", solid(8, 8, Color.RED))
+	await library.bake(add_recipe(recipe([hero, hero_x2], [], [BitKilnOutput.create(K.COLOR, "res://two/out/{name}.png")]), "res://two/set_kiln.tres"))
+	var scale := BitKilnScale.new()
+	scale.algorithm = BitKilnScale.Algorithm.NEAREST
+	await library.bake(add_recipe(recipe([load("res://two/out/hero.png")], [scale], [BitKilnOutput.create(K.COLOR, "res://two/hero_x2.png")]), "res://two/scale_kiln.tres"))
+	reimport("res://two/hero.png", solid(4, 4, Color.BLUE))
+	await wait(80)
+	check(_pixel("res://two/out/hero_x2.png", 0, 0).is_equal_approx(Color.BLUE), "a shared recipe bakes again for a source made from its own output")
