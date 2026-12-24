@@ -7,7 +7,7 @@ extends SceneTree
 ## On a fresh checkout, run [code]godot --headless --import[/code] first, so the project's
 ## classes (BitKilnRecipe and the ops) are registered.
 ##
-## Exits with code 1 if any recipe fails. CanvasTexture outputs need the editor to import
+## Exits with code 1 if any recipe fails or can't be loaded. CanvasTexture outputs need the editor to import
 ## their PNGs first, so they're reported and skipped here; open the editor once (or bake
 ## from the dock) to create them.
 
@@ -19,6 +19,8 @@ func _init() -> void:
 	for path in recipes:
 		var recipe := load(path) as BitKilnRecipe
 		if recipe == null:
+			printerr("%s: FAILED\n  error: couldn't load the recipe; see the messages above." % path)
+			failed += 1
 			continue
 		var result := BitKilnBaker.bake(recipe)
 		var status := "ok" if result.ok else "FAILED"
