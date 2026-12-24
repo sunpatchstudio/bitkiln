@@ -403,6 +403,8 @@ func _save_sprite_frames(spec: Dictionary) -> String:
 ## (A deleted file's resource can live on in an open scene, and a moved texture's old path
 ## in the file only works while its UID is known.)
 static func _is_current(path: String, textures: Array) -> bool:
+	if path.get_extension() != "tres":
+		return FileAccess.file_exists(path)
 	var text := FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
 	return textures.all(func(texture: String) -> bool: return '"%s"' % texture in text)
 
@@ -432,6 +434,8 @@ static func _same_frames(frames: SpriteFrames, texture: Texture2D, animations: D
 	return true
 
 
+## Marks a [TileSet] whose terrain BitKiln made, to tell it from one added by hand.
+const OWN_TERRAIN := &"bitkiln_terrain"
 const _PEERING := {
 	1: TileSet.CELL_NEIGHBOR_TOP_SIDE, 2: TileSet.CELL_NEIGHBOR_TOP_RIGHT_CORNER,
 	4: TileSet.CELL_NEIGHBOR_RIGHT_SIDE, 8: TileSet.CELL_NEIGHBOR_BOTTOM_RIGHT_CORNER,
@@ -460,7 +464,9 @@ func _save_tile_set(spec: Dictionary) -> String:
 	while tile_set.get_terrain_sets_count() > 0:
 		tile_set.remove_terrain_set(0)
 	var terrain := not masks.is_empty()
+	tile_set.remove_meta(OWN_TERRAIN)
 	if terrain:
+		tile_set.set_meta(OWN_TERRAIN, true)
 		tile_set.add_terrain_set()
 		tile_set.set_terrain_set_mode(0, TileSet.TERRAIN_MODE_MATCH_CORNERS_AND_SIDES)
 		tile_set.add_terrain(0)
@@ -499,7 +505,7 @@ static func _same_tiles(tile_set: TileSet, texture: Texture2D, spec: Dictionary)
 	var source := tile_set.get_source(0) as TileSetAtlasSource if tile_set.has_source(0) else null
 	if source == null or tile_set.get_source_count() != 1 or tile_set.tile_size != spec.frame_size \
 			or source.texture != texture or source.texture_region_size != spec.frame_size \
-			or (terrain and tile_set.get_terrain_sets_count() != 1):
+			or (terrain and tile_set.get_terrain_sets_count() != 1) or (not terrain and tile_set.has_meta(OWN_TERRAIN)):
 		return false
 	if terrain and (tile_set.get_terrain_set_mode(0) != TileSet.TERRAIN_MODE_MATCH_CORNERS_AND_SIDES
 			or tile_set.get_terrains_count(0) != 1 or tile_set.get_terrain_name(0, 0) != spec.terrain_name

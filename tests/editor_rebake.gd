@@ -47,10 +47,11 @@ func run() -> void:
 	check(not result.ok, "two rows with one name are an error, not one long animation")
 
 	# Deleted files come back, even while something still holds the resource.
+	r = load("res://art/tiles_kiln.tres")
+	await library.bake(r)
 	var held := [load(path), load("res://baked/art/tiles/tiles_frames.tres")]
 	DirAccess.remove_absolute(path)
 	DirAccess.remove_absolute("res://baked/art/tiles/tiles_frames.tres")
-	r = load("res://art/tiles_kiln.tres")
 	await library.bake(r)
 	check(FileAccess.file_exists(path) and FileAccess.file_exists("res://baked/art/tiles/tiles_frames.tres") and held.size() == 2,
 		"deleted Tile Sets and Sprite Frames are written again")
@@ -70,3 +71,13 @@ func run() -> void:
 	ResourceSaver.save(tiles, "res://plain/tiles.tres")
 	await library.bake(r)
 	check((load("res://plain/tiles.tres") as TileSet).get_terrain_sets_count() == 1, "a terrain added by hand stays")
+
+	# The terrain of an Autotile goes when the Autotile does.
+	r = add_recipe(recipe([five], [BitKilnAutotile.new()], [BitKilnOutput.create(K.COLOR, "res://plain/auto.png"), BitKilnOutput.create(K.TILE_SET, "res://plain/auto.tres")],
+		Vector2i(5, 1)), "res://art/auto_kiln.tres")
+	await library.bake(r)
+	r.sources.assign([await import_png("res://art/sheet.png", BitKilnBaker.load_image_file("res://plain/auto.png"))])
+	r.ops.clear()
+	r.frames = Vector2i(8, 6)
+	await library.bake(r)
+	check((load("res://plain/auto.tres") as TileSet).get_terrain_sets_count() == 0, "a removed Autotile takes its terrain along")
