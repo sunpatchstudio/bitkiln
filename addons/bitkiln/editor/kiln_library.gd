@@ -234,24 +234,32 @@ func on_resources_reimported(paths: PackedStringArray) -> void:
 				break
 
 
-## Files [param recipe]'s result depends on: its source and every texture its ops use.
+## Files [param recipe]'s result depends on: its source and every texture its ops use,
+## also through other resources (a saved op's palette, a material's lookup texture).
 static func dependencies(recipe: BitKilnRecipe) -> PackedStringArray:
 	var result := PackedStringArray()
 	for texture in recipe.sources:
 		if texture != null:
 			result.append(texture.resource_path)
+	var seen := {}
 	for op in recipe.ops:
-		if op == null:
-			continue
-		for property in op.get_property_list():
-			if property.usage & PROPERTY_USAGE_STORAGE == 0:
-				continue
-			var value: Variant = op.get(property.name)
-			var items: Array = value if value is Array else [value]
-			for item: Variant in items:
-				if item is Texture2D and not (item as Texture2D).resource_path.is_empty():
-					result.append((item as Texture2D).resource_path)
+		_collect_textures(op, result, seen)
 	return result
+
+
+static func _collect_textures(value: Variant, result: PackedStringArray, seen: Dictionary) -> void:
+	if value is Array:
+		for item: Variant in value:
+			_collect_textures(item, result, seen)
+	elif value is Dictionary:
+		_collect_textures(value.values(), result, seen)
+	elif value is Resource and not value is Script and not seen.has(value):
+		seen[value] = true
+		if value is Texture2D and not value.resource_path.is_empty():
+			result.append(value.resource_path)
+		for property in value.get_property_list():
+			if property.usage & PROPERTY_USAGE_STORAGE and property.type in [TYPE_OBJECT, TYPE_ARRAY, TYPE_DICTIONARY]:
+				_collect_textures(value.get(property.name), result, seen)
 
 
 ## Problems with how pixel art is imported or displayed, for the dock:

@@ -423,10 +423,12 @@ static func _describe(value: Variant, hash_files: bool) -> String:
 	if value is Resource:
 		var resource := value as Resource
 		var path := resource.resource_path
-		if not path.is_empty() and not "::" in path and not resource is BitKilnRecipe:
-			# A file of its own (an image, a palette, a saved op): its contents count.
+		var own_file := not path.is_empty() and not "::" in path and not resource is BitKilnRecipe
+		if own_file and (not path.get_extension() in ["tres", "res"] or resource is ImageTexture):
+			# An image, a palette, a shader: its contents count.
 			return "%s#%s" % [path, FileAccess.get_md5(path) if hash_files else str(FileAccess.get_modified_time(path))]
-		var text := resource.get_class()
+		# Resources saved as their own file (an op, a material) can use other files in turn.
+		var text := path + "#" + resource.get_class() if own_file else resource.get_class()
 		var script := resource.get_script() as Script
 		if script != null:
 			text = "%s#%s" % [script.resource_path, FileAccess.get_md5(script.resource_path)]
@@ -442,4 +444,9 @@ static func _describe(value: Variant, hash_files: bool) -> String:
 		for item: Variant in value:
 			items.append(_describe(item, hash_files))
 		return "[%s]" % ", ".join(items)
+	if value is Dictionary and value.values().any(func(item: Variant) -> bool: return item is Resource):
+		var entries := PackedStringArray()
+		for key: Variant in value:
+			entries.append("%s: %s" % [var_to_str(key), _describe(value[key], hash_files)])
+		return "{%s}" % ", ".join(entries)
 	return var_to_str(value)
