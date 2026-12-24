@@ -661,8 +661,9 @@ func _update_status() -> void:
 			if _recipe.auto_bake:
 				_status.tooltip_text = "Bakes when the source is reimported."
 		Library.Status.ERROR:
-			_status.text = "The last bake failed"
-			_status.tooltip_text = "See the bake log (the button under the recipe list)."
+			var problem := BitKilnBaker.load_problem(_recipe.resource_path)
+			_status.text = "The last bake failed" if problem.is_empty() else "Can't bake"
+			_status.tooltip_text = problem if not problem.is_empty() else "See the bake log (the button under the recipe list)."
 	for issue in _library.get_import_issues(_recipe):
 		var row := HBoxContainer.new()
 		var label := Label.new()
@@ -748,7 +749,7 @@ func _set_status_icon(item: TreeItem, status: Library.Status) -> void:
 			item.set_tooltip_text(0, item.get_tooltip_text(0) + ("\nNot baked yet" if status == Library.Status.NEVER else "\nChanged since the last bake"))
 		Library.Status.ERROR:
 			item.set_icon(0, _icon("StatusError"))
-			item.set_tooltip_text(0, item.get_tooltip_text(0) + "\nThe last bake failed")
+			item.set_tooltip_text(0, item.get_tooltip_text(0) + "\nThe last bake failed, or a file the recipe uses is missing")
 
 
 static func _op_name(op: BitKilnOp) -> String:

@@ -377,6 +377,35 @@ static func _collect_textures(value: Variant, result: PackedStringArray, seen: D
 				_collect_textures(value.get(property.name), result, seen)
 
 
+## Why the recipe saved at [param path] can't be baked as it was made, or "": a file it uses
+## is gone, or an op's script doesn't compile. The editor loads such a recipe anyway, without
+## the source or op, and baking that would replace good files with blank or wrong ones.
+static func load_problem(path: String, seen := {}) -> String:
+	if path.is_empty() or "::" in path or seen.has(path) or not FileAccess.file_exists(path):
+		return ""
+	seen[path] = true
+	for dependency in ResourceLoader.get_dependencies(path):
+		var parts := dependency.split("::")
+		var file := parts[parts.size() - 1]
+		if parts[0].begins_with("uid://"):
+			var id := ResourceUID.text_to_id(parts[0])
+			if ResourceUID.has_id(id) and FileAccess.file_exists(ResourceUID.get_id_path(id)):
+				file = ResourceUID.get_id_path(id)
+		if not file.begins_with("res://"):
+			continue
+		if not FileAccess.file_exists(file):
+			return "%s uses %s, which is missing." % [path.get_file(), file]
+		if file.get_extension() == "gd":
+			var script := load(file) as Script
+			if script == null or not script.can_instantiate() and not script.is_abstract():
+				return "%s uses %s, which doesn't compile." % [path.get_file(), file]
+		elif file.get_extension() in ["tres", "res"]:
+			var problem := load_problem(file, seen)
+			if not problem.is_empty():
+				return problem
+	return ""
+
+
 ## The files [param recipe] is made of, which its outputs must not replace: every source
 ## image and texture its ops use, and the recipe itself. Lower case path -> what it is, since most Macs and Windows
 ## see names that differ only in case as one file.

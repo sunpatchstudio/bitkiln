@@ -78,7 +78,7 @@ func load_recipe(path: String) -> BitKilnRecipe:
 
 func get_status(recipe: BitKilnRecipe) -> Status:
 	var path := recipe.resource_path
-	if _errors.has(path):
+	if _errors.has(path) or not BitKilnBaker.load_problem(path).is_empty():
 		return Status.ERROR
 	var stored: String = _fingerprints.get_value("fingerprints", path, "")
 	if stored.is_empty():
@@ -92,6 +92,13 @@ func get_status(recipe: BitKilnRecipe) -> Status:
 ## and TileSet outputs. When it creates folders, it waits for a filesystem scan: await it.
 ## [param chain] is what led to this bake, when it's an automatic one.
 func bake(recipe: BitKilnRecipe, chain := Chain.new()) -> BitKilnBaker.Result:
+	var problem := BitKilnBaker.load_problem(recipe.resource_path)
+	if not problem.is_empty():
+		var failed := BitKilnBaker.Result.new()
+		failed.errors.append(problem + " Fix or replace it and save the recipe.")
+		_errors[recipe.resource_path] = true
+		baked.emit(recipe.resource_path, failed)
+		return failed
 	# Files written last time whose place changed (a new output layout, a renamed source or
 	# output) are moved there first, with their import settings and UIDs, so scenes and
 	# resources using them keep working.

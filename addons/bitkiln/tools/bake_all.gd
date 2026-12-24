@@ -18,8 +18,9 @@ func _init() -> void:
 	var failed := 0
 	for path in recipes:
 		var recipe := load(path) as BitKilnRecipe
-		if recipe == null:
-			printerr("%s: FAILED\n  error: couldn't load the recipe; see the messages above." % path)
+		var problem := BitKilnBaker.load_problem(path)
+		if recipe == null or not problem.is_empty():
+			printerr("%s: FAILED\n  error: %s" % [path, problem if not problem.is_empty() else "couldn't load the recipe; see the messages above."])
 			failed += 1
 			continue
 		var result := BitKilnBaker.bake(recipe)
@@ -41,7 +42,7 @@ func _init() -> void:
 
 func _find_recipes(dir_path: String, found: PackedStringArray) -> void:
 	var dir := DirAccess.open(dir_path)
-	if dir == null:
+	if dir == null or FileAccess.file_exists(dir_path.path_join(".gdignore")):
 		return
 	for sub in dir.get_directories():
 		if not sub.begins_with("."):
