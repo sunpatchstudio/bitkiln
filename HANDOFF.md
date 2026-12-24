@@ -2,8 +2,8 @@
 
 ## Where things are
 - `claude/hardening` (from `origin/main` 5b85881): tests, bug fixes, docs. `claude/reshape` is the same commit: nothing qualified for a cut or an addition.
-- Both are local. Nothing was pushed or merged, and no version was bumped (plugin.cfg says 0.6.0).
-- The main checkout has an uncommitted README edit of yours (support email). These branches don't touch that line, so the old address is still there.
+- Merged into `main` and pushed on 24 Dec, approved by Jinwoo. No version bump or tag yet: plugin.cfg still says 0.6.0.
+- The main checkout has an uncommitted README edit of yours (support email). The merge doesn't include it, so the README on GitHub has the old address.
 
 ## Tests
 `tests/run.sh /path/to/godot [test...]`: scripts (`test_*.gd`) and tests inside a headless editor (`editor_*.gd`). Last run: every test passes on 4.8, 4.7.2, 4.7.0 and 4.6.3. wallup's 12 recipes bake byte-identical files on 4.8 and 4.7.2.
@@ -15,6 +15,8 @@
 - Recipes with ops or materials saved in their own files show as changed once, and Tile Sets made by Autotile are rewritten once.
 
 ## Known limits
+- Deleting the source or palette of the recipe open in the dock and putting it back makes the recipe ask to be saved, and saving breaks its link to that file. Don't save: reopen the project.
+- `bake_all` can take a palette the recipe makes itself for a hand-made one, exit with 1 and write the sprite in the wrong colors (bake in the editor, then `bake_all` twice with art changes between). Delete `.godot/editor/bitkiln.cfg` and run it again. No recipe in a game makes its own palette today.
 - A palette a recipe makes for itself has to be committed for `bake_all`: only the editor can make a deleted one again.
 - Saving a recipe while an op's file or palette is missing drops it for good, and the next bake goes without. Only a lost source is noticed.
 - A palette a recipe makes itself is only known to be changed by hand from the bake record in `.godot`: not in a fresh checkout, or after renaming the recipe.
@@ -30,7 +32,7 @@
 Bake Material's rendering (needs a GPU; headless it skips itself), how the docks look, mouse input, a real AssetLib install, Windows and Linux.
 
 ## Decisions for Jinwoo
-1. Release it? If so: version number, push, then update wallup, magpie and the boilerplate.
+1. Release it as a new version? If so: version number and tag, then update wallup, magpie and the boilerplate.
 2. `wallup/resources/recipes/canvas_kiln.tres` has a Gradient Map without a gradient: it does nothing and warns on every bake. Remove it, or give it colors?
 3. Quantize does what Dither does with fewer options, and no project uses either. Keep both?
 4. PNGs are exported from Aseprite by hand in magpie and nb-01, and have drifted. Want recipes to read `.aseprite` files?
