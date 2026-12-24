@@ -104,7 +104,11 @@ func bake(recipe: BitKilnRecipe, chain := PackedStringArray()) -> BitKilnBaker.R
 	for k in range(1, moved.size(), 2):
 		if moved[k].get_extension() != "tres" and not moved[k] in to_import:
 			to_import.append(moved[k])
-	var all_known := true
+	for path in result.files:
+		# Written before (by a bake that's still waiting, or by bake_all) but not imported yet.
+		if path.get_extension() == "png" and not path in to_import and not _is_imported(path) and not _is_ignored(path):
+			to_import.append(path)
+	var all_known := not filesystem.is_scanning()
 	for path in Array(to_import) + moved:
 		if filesystem.get_filesystem_path(path.get_base_dir()) == null:
 			all_known = false
@@ -153,17 +157,39 @@ func _scan(imported: PackedStringArray) -> void:
 	var filesystem := EditorInterface.get_resource_filesystem()
 	var tree := Engine.get_main_loop() as SceneTree
 	filesystem.scan()
+	var retries := 2
 	for frame in 600:
 		await tree.process_frame
 		if filesystem.is_scanning():
 			continue
 		var done := true
 		for path in imported:
-			if not ResourceLoader.exists(path):
+			if not _is_imported(path) and not _is_ignored(path):
 				done = false
 				break
-		if done:
+		if done or retries == 0:
 			return
+		retries -= 1
+		# A scan that was already running when this one was asked for missed the new files.
+		filesystem.scan()
+
+
+## Whether [param path] is in a folder the editor leaves alone (it holds a .gdignore).
+static func _is_ignored(path: String) -> bool:
+	var dir := path.get_base_dir()
+	while true:
+		if FileAccess.file_exists(dir.path_join(".gdignore")):
+			return true
+		if dir == dir.get_base_dir():
+			return false
+		dir = dir.get_base_dir()
+	return false
+
+
+## Whether the editor knows the image at [param path] and has imported it.
+## ([method ResourceLoader.exists] is true for any image file, imported or not.)
+static func _is_imported(path: String) -> bool:
+	return FileAccess.file_exists(path + ".import") and not EditorInterface.get_resource_filesystem().get_file_type(path).is_empty()
 
 
 ## Called with the files the editor just reimported: recipes with auto bake on that use
