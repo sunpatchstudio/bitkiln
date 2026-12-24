@@ -42,6 +42,7 @@ func _apply(context: BitKilnContext) -> void:
 	var buffer := context.color
 	var p := buffer.pixels
 	var w := buffer.width
+	var size := context.frame_size
 	var cache := {}
 	for y in buffer.height:
 		for x in w:
@@ -58,9 +59,10 @@ func _apply(context: BitKilnContext) -> void:
 			var shift := 0
 			var key := c
 			if n > 1:
-				var t := matrix[(y % n) * n + x % n]
-				shift = roundi((t - 0.5) * spread)
-				key = c * 256 + (y % n) * n + x % n
+				# The pattern lines up with each frame, so it doesn't crawl through an animation.
+				var cell := (y % size.y % n) * n + x % size.x % n
+				shift = roundi((matrix[cell] - 0.5) * spread)
+				key = c * 256 + cell
 			if not cache.has(key):
 				var shifted := BitKilnBuffer.pack((c & 0xFF) + shift, ((c >> 8) & 0xFF) + shift,
 					((c >> 16) & 0xFF) + shift, 255)

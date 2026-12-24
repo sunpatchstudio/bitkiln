@@ -37,5 +37,5 @@ func _apply(context: BitKilnContext) -> void:
 		var weights := BitKilnFilter.kernel(BitKilnFilter.Kernel.BOX if kind == Kind.BOX else BitKilnFilter.Kernel.GAUSSIAN,
 			radius)
 		planes = BitKilnFilter.blur(planes, w, h, context.frame_size, weights)
-	BitKilnFilter.step_planes(planes, w, h, alpha_steps, dither)
+	BitKilnFilter.step_planes(planes, w, h, alpha_steps, dither, context.frame_size)
 	context.color = BitKilnFilter.from_planes(planes, w, h)

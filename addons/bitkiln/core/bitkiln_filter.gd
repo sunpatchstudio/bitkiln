@@ -133,8 +133,11 @@ static func gradient_color(gradient: Gradient, value: float, steps: int, dither:
 	return BitKilnBuffer.from_color(gradient.sample(v))
 
 
-## Changes every pixel's alpha with [method step_alpha], keeping the color.
-static func step_planes(planes: Array[PackedFloat32Array], w: int, h: int, steps: int, dither: bool) -> void:
+## Changes every pixel's alpha with [method step_alpha], keeping the color. The dither pattern
+## starts over in each frame of [param frame] size, or only once without one.
+static func step_planes(planes: Array[PackedFloat32Array], w: int, h: int, steps: int, dither: bool,
+		frame := Vector2i.ZERO) -> void:
+	var cell := frame if frame.x > 0 and frame.y > 0 else Vector2i(w, h)
 	if steps <= 0:
 		return
 	var r := planes[0]
@@ -147,7 +150,7 @@ static func step_planes(planes: Array[PackedFloat32Array], w: int, h: int, steps
 			var before := a[i]
 			if before <= 0.0:
 				continue
-			var after := step_alpha(before, steps, dither, x, y)
+			var after := step_alpha(before, steps, dither, x % cell.x, y % cell.y)
 			var k := after / before
 			r[i] *= k
 			g[i] *= k

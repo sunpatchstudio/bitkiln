@@ -64,6 +64,7 @@ func _apply(context: BitKilnContext) -> void:
 	var nearest: PackedInt32Array = found[1]
 	var tint := BitKilnBuffer.from_color(color)
 	var limit := radius + 0.25
+	var size := context.frame_size
 	var rp := sp.duplicate()
 	for y in h:
 		for x in w:
@@ -73,7 +74,7 @@ func _apply(context: BitKilnContext) -> void:
 				continue
 			var t := clampf((d - 1.0) / radius, 0.0, 1.0)
 			var fade := falloff.sample_baked(t) if falloff != null else 1.0 - t
-			var alpha := BitKilnFilter.step_alpha(clampf(fade * intensity * color.a, 0.0, 1.0), rings, dither, x, y)
+			var alpha := BitKilnFilter.step_alpha(clampf(fade * intensity * color.a, 0.0, 1.0), rings, dither, x % size.x, y % size.y)
 			if alpha <= 0.0:
 				continue
 			var g := tint
