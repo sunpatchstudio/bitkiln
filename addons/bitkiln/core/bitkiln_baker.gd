@@ -381,7 +381,7 @@ static func _collect_textures(value: Variant, result: PackedStringArray, seen: D
 
 
 ## Why the recipe saved at [param path] can't be baked as it was made, or "": a file it uses
-## is gone, or an op's script doesn't compile. The editor loads such a recipe anyway, without
+## is gone or can't be imported, or an op's script doesn't compile. The editor loads such a recipe anyway, without
 ## the source or op, and baking that would replace good files with blank or wrong ones.
 static func load_problem(path: String, seen := {}) -> String:
 	if path.is_empty() or "::" in path or seen.has(path) or not FileAccess.file_exists(path):
@@ -400,12 +400,16 @@ static func load_problem(path: String, seen := {}) -> String:
 			return "%s uses %s, which is missing." % [path.get_file(), file]
 		if file.get_extension() == "gd":
 			var script := load(file) as Script
-			if script == null or not script.can_instantiate() and not script.is_abstract():
+			if script == null or script.get_instance_base_type().is_empty():
 				return "%s uses %s, which doesn't compile." % [path.get_file(), file]
 		elif file.get_extension() in ["tres", "res"]:
 			var problem := load_problem(file, seen)
 			if not problem.is_empty():
 				return problem
+		elif file.get_extension().to_lower() in IMAGE_EXTENSIONS:
+			var import := ConfigFile.new()
+			if import.load(file + ".import") != OK or import.get_value("remap", "valid", true) == false:
+				return "%s uses %s, which isn't imported (is it a real image?)." % [path.get_file(), file]
 	return ""
 
 

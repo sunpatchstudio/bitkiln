@@ -13,8 +13,8 @@ extends BitKilnOp
 ## the new colors.
 
 ## One variant each. Two-row palettes map row 0 to row 1; one-row palettes replace the
-## colors of [member base_palette], in order; an empty (transparent) slot between them erases
-## its color.
+## colors of [member base_palette], in order. With fewer colors than the base, an empty
+## (transparent) slot between them erases its color.
 @export var palettes: Array[Texture2D] = []
 ## The colors one-row palettes replace, in the same order. Usually a palette of the
 ## sprite's original colors.

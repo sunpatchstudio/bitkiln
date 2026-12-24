@@ -17,6 +17,7 @@ enum Status { NEVER, BAKED, STALE, ERROR }
 var _recipe_paths := PackedStringArray()
 var _fingerprints := ConfigFile.new() # recipe path -> fingerprint of the last successful bake
 var _errors := {} # recipe path -> true when its last bake failed
+var _incomplete := {} # recipe path -> true while a file it uses is missing (see load_problem())
 var _recipe_files := {} # resource path -> [modified time, is a recipe]
 ## PNG just written and about to be reimported -> its [Chain]: how one change led to it.
 var _written_by := {}
@@ -73,6 +74,11 @@ func add_recipe_path(path: String) -> void:
 func load_recipe(path: String) -> BitKilnRecipe:
 	if not ResourceLoader.exists(path):
 		return null
+	if not BitKilnBaker.load_problem(path).is_empty():
+		_incomplete[path] = true
+	elif _incomplete.erase(path):
+		# What was missing is back, but the recipe in memory was loaded without it.
+		return ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE) as BitKilnRecipe
 	return ResourceLoader.load(path) as BitKilnRecipe
 
 
@@ -93,7 +99,10 @@ func get_status(recipe: BitKilnRecipe) -> Status:
 ## [param chain] is what led to this bake, when it's an automatic one.
 func bake(recipe: BitKilnRecipe, chain := Chain.new()) -> BitKilnBaker.Result:
 	var problem := BitKilnBaker.load_problem(recipe.resource_path)
+	if problem.is_empty() and _incomplete.has(recipe.resource_path):
+		load_recipe(recipe.resource_path) # refreshes [param recipe], which is the one in memory
 	if not problem.is_empty():
+		_incomplete[recipe.resource_path] = true
 		var failed := BitKilnBaker.Result.new()
 		failed.errors.append(problem + " Fix or replace it and save the recipe.")
 		_errors[recipe.resource_path] = true
@@ -182,7 +191,7 @@ func bake(recipe: BitKilnRecipe, chain := Chain.new()) -> BitKilnBaker.Result:
 	if result.ok:
 		_errors.erase(path)
 		if not path.is_empty():
-			_fingerprints.set_value("fingerprints", path, BitKilnBaker.fingerprint(recipe))
+			_fingerprints.set_value("fingerprints", path, fingerprint)
 			_fingerprints.set_value("outputs", path, result.files)
 			_fingerprints.set_value("keys", path, result.keys)
 			_fingerprints.save(_cache_path())
