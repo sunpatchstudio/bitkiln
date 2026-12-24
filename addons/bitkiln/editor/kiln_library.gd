@@ -415,10 +415,12 @@ func _save_sprite_frames(spec: Dictionary) -> String:
 ## (A deleted file's resource can live on in an open scene, and a moved texture's old path
 ## in the file only works while its UID is known.)
 static func _is_current(path: String, textures: Array) -> bool:
-	if path.get_extension() != "tres":
-		return FileAccess.file_exists(path)
-	var text := FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
-	return textures.all(func(texture: String) -> bool: return '"%s"' % texture in text)
+	if not FileAccess.file_exists(path):
+		return false
+	var used := {}
+	for dependency in ResourceLoader.get_dependencies(path):
+		used[dependency.get_slice("::", dependency.get_slice_count("::") - 1)] = true
+	return used.has_all(textures)
 
 
 static func _save_resource(resource: Resource, path: String) -> String:
@@ -466,8 +468,15 @@ func _save_tile_set(spec: Dictionary) -> String:
 	var masks: PackedInt32Array = spec.masks
 	# Rebuilt in place (one atlas source, one terrain set), so TileMaps using it keep working.
 	var tile_set := ResourceLoader.load(path) as TileSet if ResourceLoader.exists(path) else null
+	var own := tile_set != null and tile_set.has_meta(OWN_TERRAIN)
+	if own and masks.is_empty():
+		# The Autotile is gone, and so is its terrain; the tiles may well be the same.
+		tile_set.remove_terrain_set(0)
+		tile_set.remove_meta(OWN_TERRAIN)
 	if tile_set != null and _same_tiles(tile_set, texture, spec):
-		return "" if _is_current(path, [spec.texture]) else _save_resource(tile_set, path)
+		if not masks.is_empty():
+			tile_set.set_meta(OWN_TERRAIN, true) # not there yet when an older version baked it
+		return "" if own == not masks.is_empty() and _is_current(path, [spec.texture]) else _save_resource(tile_set, path)
 	if tile_set == null:
 		tile_set = TileSet.new()
 	tile_set.tile_size = size
@@ -517,7 +526,7 @@ static func _same_tiles(tile_set: TileSet, texture: Texture2D, spec: Dictionary)
 	var source := tile_set.get_source(0) as TileSetAtlasSource if tile_set.has_source(0) else null
 	if source == null or tile_set.get_source_count() != 1 or tile_set.tile_size != spec.frame_size \
 			or source.texture != texture or source.texture_region_size != spec.frame_size \
-			or (terrain and tile_set.get_terrain_sets_count() != 1) or (not terrain and tile_set.has_meta(OWN_TERRAIN)):
+			or (terrain and tile_set.get_terrain_sets_count() != 1):
 		return false
 	if terrain and (tile_set.get_terrain_set_mode(0) != TileSet.TERRAIN_MODE_MATCH_CORNERS_AND_SIDES
 			or tile_set.get_terrains_count(0) != 1 or tile_set.get_terrain_name(0, 0) != spec.terrain_name

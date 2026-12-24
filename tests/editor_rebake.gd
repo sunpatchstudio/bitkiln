@@ -76,8 +76,26 @@ func run() -> void:
 	r = add_recipe(recipe([five], [BitKilnAutotile.new()], [BitKilnOutput.create(K.COLOR, "res://plain/auto.png"), BitKilnOutput.create(K.TILE_SET, "res://plain/auto.tres")],
 		Vector2i(5, 1)), "res://art/auto_kiln.tres")
 	await library.bake(r)
+	tiles = load("res://plain/auto.tres")
+	tiles.remove_meta(&"bitkiln_terrain") # as baked by an older version
+	ResourceSaver.save(tiles, "res://plain/auto.tres")
+	await library.bake(r)
+	tiles.add_physics_layer()
+	tiles.get_source(0).get_tile_data(Vector2i(1, 0), 0).add_collision_polygon(0)
+	ResourceSaver.save(tiles, "res://plain/auto.tres")
 	r.sources.assign([await import_png("res://art/sheet.png", BitKilnBaker.load_image_file("res://plain/auto.png"))])
 	r.ops.clear()
 	r.frames = Vector2i(8, 6)
 	await library.bake(r)
 	check((load("res://plain/auto.tres") as TileSet).get_terrain_sets_count() == 0, "a removed Autotile takes its terrain along")
+	check((load("res://plain/auto.tres") as TileSet).get_source(0).get_tile_data(Vector2i(1, 0), 0).get_collision_polygons_count(0) == 1, "and leaves the collision shapes")
+
+	# Binary resources follow a moved PNG, and are left alone otherwise.
+	r = add_recipe(recipe([five], [], [BitKilnOutput.create(K.COLOR, "res://bin/a.png"), BitKilnOutput.create(K.SPRITE_FRAMES, "res://bin/a.res")]), "res://art/bin_kiln.tres")
+	await library.bake(r)
+	var sum := FileAccess.get_md5("res://bin/a.res")
+	await library.bake(r)
+	check(FileAccess.get_md5("res://bin/a.res") == sum, "an unchanged .res is untouched")
+	r.outputs[0].path = "res://bin/b.png"
+	await library.bake(r)
+	check("res://bin/b.png" in "".join(ResourceLoader.get_dependencies("res://bin/a.res")), "a .res points at the moved PNG")
