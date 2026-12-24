@@ -132,7 +132,12 @@ func bake(recipe: BitKilnRecipe, chain := Chain.new()) -> BitKilnBaker.Result:
 		# Written before (by a bake that's still waiting, or by bake_all) but not imported yet.
 		if path.get_extension() == "png" and not path in to_import and not _is_imported(path) and not _is_ignored(path):
 			to_import.append(path)
-	var all_known := not filesystem.is_scanning()
+	# While the editor scans it can't import, and might miss what was just written.
+	for frame in 600:
+		if not filesystem.is_scanning():
+			break
+		await (Engine.get_main_loop() as SceneTree).process_frame
+	var all_known := true
 	for path in Array(to_import) + moved:
 		if filesystem.get_filesystem_path(path.get_base_dir()) == null:
 			all_known = false
@@ -223,7 +228,7 @@ static func _is_ignored(path: String) -> bool:
 		if FileAccess.file_exists(dir.path_join(".gdignore")):
 			return true
 		if dir == dir.get_base_dir():
-			return false
+			return not path.begins_with("res://")
 		dir = dir.get_base_dir()
 	return false
 

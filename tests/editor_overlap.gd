@@ -29,3 +29,10 @@ func run() -> void:
 	result = await library.bake(r)
 	result = await library.bake(r)
 	check(result.ok and Engine.get_process_frames() - started < 60, "an ignored folder doesn't hold bakes up")
+
+	# New pixels for a file imported before, while the editor scans.
+	r.outputs.assign([BitKilnOutput.create(K.COLOR, "res://new/x/{name}.png")])
+	r.ops.assign([BitKilnPad.new()])
+	filesystem().scan()
+	result = await library.bake(r)
+	check((load("res://new/x/hero.png") as Texture2D).get_size() == Vector2(6, 6), "a changed output is imported again during a scan too")
