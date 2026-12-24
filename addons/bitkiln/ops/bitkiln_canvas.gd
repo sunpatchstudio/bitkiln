@@ -72,6 +72,7 @@ func _apply(context: BitKilnContext) -> void:
 	var result := context.cut(rect, rect.size / frame if aligned else Vector2i.ONE)
 	context.layers = result.layers
 	context.frames = result.frames
+	context.meta = result.meta
 	if not aligned:
 		context.reset_source_mapping()
 

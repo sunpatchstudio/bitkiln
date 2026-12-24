@@ -28,6 +28,7 @@ func _apply(context: BitKilnContext) -> void:
 	if picked.is_empty():
 		context.warn("Repack: no frames picked.")
 		return
+	var count_picked := picked.size()
 	var cols := picked.size() if columns <= 0 else mini(columns, picked.size())
 	var grid := Vector2i(cols, ceili(float(picked.size()) / cols))
 	for layer_name: StringName in context.layers:
@@ -46,6 +47,10 @@ func _apply(context: BitKilnContext) -> void:
 		dst.pixels = dp
 		context.layers[layer_name] = dst
 	context.frames = grid
+	picked.resize(grid.x * grid.y)
+	for k in range(count_picked, picked.size()):
+		picked[k] = -1
+	context.pick_tile_masks(picked)
 
 
 static func _is_empty(context: BitKilnContext, index: int) -> bool:

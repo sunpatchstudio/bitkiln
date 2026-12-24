@@ -161,7 +161,32 @@ func cut(rect: Rect2i, frame_grid := Vector2i.ONE) -> BitKilnContext:
 		dst.pixels = dp
 		result.layers[layer_name] = dst
 	result.frames = frame_grid.maxi(1)
+	var frame := frame_size
+	var cells := PackedInt32Array()
+	if rect.position % frame == Vector2i.ZERO and rect.size == result.frames * frame:
+		var corner := rect.position / frame
+		for y in result.frames.y:
+			for x in result.frames.x:
+				var cell := corner + Vector2i(x, y)
+				cells.append(cell.y * frames.x + cell.x if Rect2i(Vector2i.ZERO, frames).has_point(cell) else -1)
+	result.pick_tile_masks(cells)
 	return result
+
+
+## For ops that rearrange frames after a [BitKilnAutotile]: each tile's neighbour bits follow
+## it. [param cells] has the old frame number of every new frame, -1 for an empty one; empty
+## when the frames aren't tiles any more.
+func pick_tile_masks(cells: PackedInt32Array) -> void:
+	if not meta.has("autotile_masks"):
+		return
+	var old: PackedInt32Array = meta["autotile_masks"]
+	var picked := PackedInt32Array()
+	for cell in cells:
+		picked.append(old[cell] if cell >= 0 and cell < old.size() else -1)
+	if picked.is_empty():
+		meta.erase("autotile_masks")
+	else:
+		meta["autotile_masks"] = picked
 
 
 ## A variant name for [param child] made from the [param parent] variant: "red_hat".
