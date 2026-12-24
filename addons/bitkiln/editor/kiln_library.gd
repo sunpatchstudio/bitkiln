@@ -81,11 +81,14 @@ func bake(recipe: BitKilnRecipe, chain := PackedStringArray()) -> BitKilnBaker.R
 	# resources using them keep working.
 	var old_files: PackedStringArray = _fingerprints.get_value("outputs", recipe.resource_path, PackedStringArray())
 	var old_keys: PackedStringArray = _fingerprints.get_value("keys", recipe.resource_path, PackedStringArray())
-	var planned := BitKilnBaker.planned_keys(recipe) if not old_files.is_empty() else {}
+	var plan: Array[Dictionary] = [] # planned_keys(), worked out only when a path changed: it runs the ops
 	var moved: Array[String] = [] # from, to, from, to… (an Array: lambdas share it, unlike packed arrays)
 	var relocate := func(new_path: String, index: int) -> void:
-		if new_path in old_files or FileAccess.file_exists(new_path):
+		if old_files.is_empty() or new_path in old_files or FileAccess.file_exists(new_path):
 			return
+		if plan.is_empty():
+			plan.append(BitKilnBaker.planned_keys(recipe))
+		var planned := plan[0]
 		var old_index := _old_index(planned.get(new_path, ""), index, old_keys, planned.values()) \
 			if old_keys.size() == old_files.size() else index
 		if old_index < 0 or old_index >= old_files.size():
