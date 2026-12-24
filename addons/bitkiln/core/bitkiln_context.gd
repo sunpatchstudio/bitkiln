@@ -65,6 +65,10 @@ static func create(image: Image, frame_grid := Vector2i.ONE) -> BitKilnContext:
 	var context := BitKilnContext.new()
 	context.color = BitKilnBuffer.from_image(image)
 	context.frames = frame_grid.maxi(1)
+	if context.width < context.frames.x or context.height < context.frames.y:
+		context.warn("Image size %dx%d is too small for a %dx%d frame grid; taken as one frame."
+			% [context.width, context.height, context.frames.x, context.frames.y])
+		context.frames = Vector2i.ONE
 	if context.width % context.frames.x != 0 or context.height % context.frames.y != 0:
 		context.warn("Image size %dx%d isn't a multiple of the %dx%d frame grid; the leftover pixels are cut off."
 			% [context.width, context.height, context.frames.x, context.frames.y])
