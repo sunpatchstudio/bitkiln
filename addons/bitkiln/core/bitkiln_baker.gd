@@ -227,7 +227,7 @@ static func _write_outputs(recipe: BitKilnRecipe, outputs: Array[BitKilnOutput],
 			continue
 		var path := output.resolve(source_path, recipe.resource_path, context.variant)
 		var layer := BitKilnContext.NORMAL if output.kind == BitKilnOutput.Kind.NORMAL else BitKilnContext.COLOR
-		var error := _check_path(path, inputs, seen)
+		var error := _check_path(recipe, output, path, inputs, seen)
 		if not error.is_empty():
 			result.errors.append(error)
 			continue
@@ -249,7 +249,7 @@ static func _write_outputs(recipe: BitKilnRecipe, outputs: Array[BitKilnOutput],
 		if not output.kind in [BitKilnOutput.Kind.CANVAS_TEXTURE, BitKilnOutput.Kind.SPRITE_FRAMES, BitKilnOutput.Kind.TILE_SET]:
 			continue
 		var path := output.resolve(source_path, recipe.resource_path, context.variant)
-		var error := _check_path(path, inputs, seen)
+		var error := _check_path(recipe, output, path, inputs, seen)
 		if not error.is_empty():
 			result.errors.append(error)
 			continue
@@ -353,11 +353,14 @@ static func edit_signature(recipe: BitKilnRecipe) -> String:
 
 
 ## The files of every texture [param recipe]'s ops use, also through other resources (a saved
-## op's palette, a material's lookup texture).
-static func op_textures(recipe: BitKilnRecipe) -> PackedStringArray:
+## op's palette, a material's lookup texture). With [param output], only those read to write it:
+## by enabled ops it doesn't leave out.
+static func op_textures(recipe: BitKilnRecipe, output: BitKilnOutput = null) -> PackedStringArray:
 	var result := PackedStringArray()
 	var seen := {}
 	for op in recipe.ops:
+		if output != null and (op == null or not op.enabled or not output.uses_op(op)):
+			continue
 		_collect_textures(op, result, seen)
 	return result
 
@@ -407,7 +410,7 @@ static func load_problem(path: String, seen := {}) -> String:
 
 
 ## The files [param recipe] is made of, which its outputs must not replace: every source
-## image and texture its ops use, and the recipe itself. Lower case path -> what it is, since most Macs and Windows
+## image, and the recipe itself. Lower case path -> what it is, since most Macs and Windows
 ## see names that differ only in case as one file.
 static func _input_files(recipe: BitKilnRecipe) -> Dictionary:
 	var inputs := {}
@@ -416,18 +419,18 @@ static func _input_files(recipe: BitKilnRecipe) -> Dictionary:
 	for texture in recipe.sources:
 		if texture != null and not texture.resource_path.is_empty():
 			inputs[texture.resource_path.to_lower()] = "source image"
-	for path in op_textures(recipe):
-		if not inputs.has(path.to_lower()):
-			inputs[path.to_lower()] = "palette or texture its ops use,"
 	return inputs
 
 
 ## [code]""[/code] when [param path] can be written.
-static func _check_path(path: String, inputs: Dictionary, seen: Dictionary) -> String:
+static func _check_path(recipe: BitKilnRecipe, output: BitKilnOutput, path: String, inputs: Dictionary, seen: Dictionary) -> String:
 	if not path.begins_with("res://") and not path.begins_with("user://") and not path.is_absolute_path():
 		return "Invalid output path %s." % path
 	if inputs.has(path.to_lower()):
 		return "An output would overwrite the %s %s." % [inputs[path.to_lower()], path.get_file()]
+	for texture in op_textures(recipe, output):
+		if texture.to_lower() == path.to_lower():
+			return "An output would overwrite %s, which the ops it's made with read." % path.get_file()
 	if seen.has(path):
 		return "Two outputs write %s." % path.get_file()
 	return ""

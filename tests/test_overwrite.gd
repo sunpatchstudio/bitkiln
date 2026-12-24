@@ -37,4 +37,13 @@ func _init() -> void:
 	r = saved("res://art/pal_kiln.tres", [hero], [swap], [BitKilnOutput.create(K.PALETTE, "{dir}/{name}_palette.png")])
 	before = FileAccess.get_md5("res://art/hero_palette.png")
 	check(not r.bake().ok and FileAccess.get_md5("res://art/hero_palette.png") == before, "nor a palette its ops read")
+
+	# A recipe can make its own base palette, with an output that leaves the swap out.
+	var own := BitKilnOutput.create(K.PALETTE, "{dir}/{name}_palette.png")
+	own.skip_ops.assign([swap])
+	r.outputs.assign([own])
+	check(r.bake().ok, "an output that doesn't use the op may write its palette")
+	own.skip_ops.clear()
+	swap.enabled = false
+	check(r.bake().ok, "and so may any while the op is off")
 	finish()

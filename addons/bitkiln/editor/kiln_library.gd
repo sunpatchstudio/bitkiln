@@ -105,6 +105,9 @@ func bake(recipe: BitKilnRecipe, chain := Chain.new()) -> BitKilnBaker.Result:
 	var old_files: PackedStringArray = _fingerprints.get_value("outputs", recipe.resource_path, PackedStringArray())
 	var old_keys: PackedStringArray = _fingerprints.get_value("keys", recipe.resource_path, PackedStringArray())
 	var inputs := BitKilnBaker._input_files(recipe)
+	for texture in BitKilnBaker.op_textures(recipe):
+		inputs[texture.to_lower()] = "texture"
+	var fingerprint := BitKilnBaker.fingerprint(recipe) # of what's baked: it can be edited during the waits below
 	var plan: Array[Dictionary] = [] # planned_keys(), worked out only when a path changed: it runs the ops
 	var moved: Array[String] = [] # from, to, from, to… (an Array: lambdas share it, unlike packed arrays)
 	var relocate := func(new_path: String, index: int) -> void:
