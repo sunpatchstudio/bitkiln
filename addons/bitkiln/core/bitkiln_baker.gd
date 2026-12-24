@@ -136,6 +136,7 @@ static func bake(recipe: BitKilnRecipe, before_save := Callable()) -> Result:
 	if recipe.outputs.is_empty():
 		result.warnings.append("No outputs: nothing to write.")
 	var seen := {}
+	var inputs := _input_files(recipe)
 	for source_index in recipe.get_run_count():
 		var source_path := recipe.get_naming_path(source_index)
 		if source_path.is_empty():
@@ -151,7 +152,7 @@ static func bake(recipe: BitKilnRecipe, before_save := Callable()) -> Result:
 				for warning in context.warnings:
 					if not warning in result.warnings:
 						result.warnings.append(warning)
-				_write_outputs(recipe, outputs, context, source_path, seen, result, before_save)
+				_write_outputs(recipe, outputs, context, source_path, inputs, seen, result, before_save)
 	return result
 
 
@@ -197,14 +198,14 @@ static func planned_files(recipe: BitKilnRecipe) -> PackedStringArray:
 
 
 static func _write_outputs(recipe: BitKilnRecipe, outputs: Array[BitKilnOutput], context: BitKilnContext,
-		source_path: String, seen: Dictionary, result: Result, before_save: Callable) -> void:
+		source_path: String, inputs: Dictionary, seen: Dictionary, result: Result, before_save: Callable) -> void:
 	var written_layers := {} # Kind -> path, for the outputs built from them
 	for output in outputs:
 		if output.kind in [BitKilnOutput.Kind.CANVAS_TEXTURE, BitKilnOutput.Kind.SPRITE_FRAMES, BitKilnOutput.Kind.TILE_SET]:
 			continue
 		var path := output.resolve(source_path, recipe.resource_path, context.variant)
 		var layer := BitKilnContext.NORMAL if output.kind == BitKilnOutput.Kind.NORMAL else BitKilnContext.COLOR
-		var error := _check_path(path, source_path, seen)
+		var error := _check_path(path, inputs, seen)
 		if not error.is_empty():
 			result.errors.append(error)
 			continue
@@ -225,7 +226,7 @@ static func _write_outputs(recipe: BitKilnRecipe, outputs: Array[BitKilnOutput],
 		if not output.kind in [BitKilnOutput.Kind.CANVAS_TEXTURE, BitKilnOutput.Kind.SPRITE_FRAMES, BitKilnOutput.Kind.TILE_SET]:
 			continue
 		var path := output.resolve(source_path, recipe.resource_path, context.variant)
-		var error := _check_path(path, source_path, seen)
+		var error := _check_path(path, inputs, seen)
 		if not error.is_empty():
 			result.errors.append(error)
 			continue
@@ -327,12 +328,25 @@ static func edit_signature(recipe: BitKilnRecipe) -> String:
 	return _describe(recipe, false).md5_text()
 
 
+## The files [param recipe] is made of, which its outputs must not replace: every source
+## image, and the recipe itself. Lower case path -> what it is, since most Macs and Windows
+## see names that differ only in case as one file.
+static func _input_files(recipe: BitKilnRecipe) -> Dictionary:
+	var inputs := {}
+	if not recipe.resource_path.is_empty():
+		inputs[recipe.resource_path.to_lower()] = "recipe"
+	for texture in recipe.sources:
+		if texture != null and not texture.resource_path.is_empty():
+			inputs[texture.resource_path.to_lower()] = "source image"
+	return inputs
+
+
 ## [code]""[/code] when [param path] can be written.
-static func _check_path(path: String, source_path: String, seen: Dictionary) -> String:
+static func _check_path(path: String, inputs: Dictionary, seen: Dictionary) -> String:
 	if not path.begins_with("res://") and not path.begins_with("user://") and not path.is_absolute_path():
 		return "Invalid output path %s." % path
-	if path == source_path:
-		return "An output would overwrite the source image %s." % path.get_file()
+	if inputs.has(path.to_lower()):
+		return "An output would overwrite the %s %s." % [inputs[path.to_lower()], path.get_file()]
 	if seen.has(path):
 		return "Two outputs write %s." % path.get_file()
 	return ""
