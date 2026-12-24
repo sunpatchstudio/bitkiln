@@ -38,12 +38,15 @@ func _init() -> void:
 	before = FileAccess.get_md5("res://art/hero_palette.png")
 	check(not r.bake().ok and FileAccess.get_md5("res://art/hero_palette.png") == before, "nor a palette its ops read")
 
-	# A recipe can make its own base palette, with an output that leaves the swap out.
+	# Nor while the op is off or left out: it's still made by hand. One that already holds
+	# what the output writes is fine.
 	var own := BitKilnOutput.create(K.PALETTE, "{dir}/{name}_palette.png")
 	own.skip_ops.assign([swap])
 	r.outputs.assign([own])
-	check(r.bake().ok, "an output that doesn't use the op may write its palette")
+	check(not r.bake().ok, "nor one whose op the output leaves out")
 	own.skip_ops.clear()
 	swap.enabled = false
-	check(r.bake().ok, "and so may any while the op is off")
+	check(not r.bake().ok and FileAccess.get_md5("res://art/hero_palette.png") == before, "nor one whose op is off")
+	solid(1, 1, Color.WHITE).save_png("res://art/hero_palette.png")
+	check(r.bake().ok, "the same palette again is no loss")
 	finish()

@@ -135,7 +135,10 @@ static func run(recipe: BitKilnRecipe, op_count := -1, source_index := 0, skip: 
 ## [param before_save] is called as [code](path, index)[/code] before each file is saved,
 ## [code]index[/code] being its place in [member Result.files]; the editor uses it to move
 ## a file whose path changed, so references to it keep working.
-static func bake(recipe: BitKilnRecipe, before_save := Callable()) -> Result:
+## [param only], when it isn't empty, is the outputs to write. [param sums] is what the recipe
+## wrote before, path -> MD5: a palette or texture its ops read is only replaced when it's
+## still that, not when it was made or changed by hand.
+static func bake(recipe: BitKilnRecipe, before_save := Callable(), only: Array[BitKilnOutput] = [], sums := {}) -> Result:
 	var result := Result.new()
 	if recipe.outputs.is_empty():
 		result.warnings.append("No outputs: nothing to write.")
@@ -148,6 +151,10 @@ static func bake(recipe: BitKilnRecipe, before_save := Callable()) -> Result:
 			return result
 		for group in output_groups(recipe):
 			var outputs: Array[BitKilnOutput] = group.outputs
+			if not only.is_empty():
+				outputs = outputs.filter(func(output: BitKilnOutput) -> bool: return output in only)
+				if outputs.is_empty():
+					continue
 			var contexts := run(recipe, -1, source_index, group.skip)
 			if contexts.is_empty():
 				result.errors.append("Couldn't read the source image %s." % source_path)
@@ -156,7 +163,7 @@ static func bake(recipe: BitKilnRecipe, before_save := Callable()) -> Result:
 				for warning in context.warnings:
 					if not warning in result.warnings:
 						result.warnings.append(warning)
-				_write_outputs(recipe, outputs, context, source_path, inputs, seen, result, before_save)
+				_write_outputs(recipe, outputs, context, source_path, inputs, seen, result, before_save, sums)
 	return result
 
 
@@ -220,8 +227,9 @@ static func _output_key(recipe: BitKilnRecipe, output: BitKilnOutput, source_pat
 
 
 static func _write_outputs(recipe: BitKilnRecipe, outputs: Array[BitKilnOutput], context: BitKilnContext,
-		source_path: String, inputs: Dictionary, seen: Dictionary, result: Result, before_save: Callable) -> void:
+		source_path: String, inputs: Dictionary, seen: Dictionary, result: Result, before_save: Callable, sums: Dictionary) -> void:
 	var written_layers := {} # Kind -> path, for the outputs built from them
+	var read := op_textures(recipe)
 	for output in outputs:
 		if output.kind in [BitKilnOutput.Kind.CANVAS_TEXTURE, BitKilnOutput.Kind.SPRITE_FRAMES, BitKilnOutput.Kind.TILE_SET]:
 			continue
@@ -234,16 +242,24 @@ static func _write_outputs(recipe: BitKilnRecipe, outputs: Array[BitKilnOutput],
 		if not context.has_layer(layer):
 			result.errors.append("%s: there's no normal map to save. Add a BitKilnNormalMap op." % path.get_file())
 			continue
+		var bytes: PackedByteArray
+		match output.kind:
+			BitKilnOutput.Kind.GIF:
+				bytes = gif_bytes(context, output, recipe.get_fps(output))
+			BitKilnOutput.Kind.PALETTE:
+				bytes = palette_image(context.color).save_png_to_buffer()
+			_:
+				bytes = context.get_layer(layer).to_image().save_png_to_buffer()
+		if path in read and FileAccess.file_exists(path) and FileAccess.get_file_as_bytes(path) != bytes \
+				and FileAccess.get_md5(path) != sums.get(path, ""):
+			result.errors.append("An output would overwrite %s, which this recipe's ops read and it didn't write itself. Delete it first if it may be replaced."
+				% path.get_file())
+			continue
 		seen[path] = true
 		result.keys.append(_output_key(recipe, output, source_path, context.variant))
 		if before_save.is_valid():
 			before_save.call(path, result.files.size())
-		if output.kind == BitKilnOutput.Kind.GIF:
-			_save_bytes(gif_bytes(context, output, recipe.get_fps(output)), path, result)
-			continue
-		var image := palette_image(context.color) if output.kind == BitKilnOutput.Kind.PALETTE \
-			else context.get_layer(layer).to_image()
-		if _save_png(image, path, result):
+		if _save_bytes(bytes, path, result) and output.kind != BitKilnOutput.Kind.GIF:
 			written_layers[output.kind] = path
 	for output in outputs:
 		if not output.kind in [BitKilnOutput.Kind.CANVAS_TEXTURE, BitKilnOutput.Kind.SPRITE_FRAMES, BitKilnOutput.Kind.TILE_SET]:
@@ -438,12 +454,6 @@ static func _check_path(recipe: BitKilnRecipe, output: BitKilnOutput, path: Stri
 	if seen.has(path):
 		return "Two outputs write %s." % path.get_file()
 	return ""
-
-
-## Saves [param image] unless the file already holds exactly these bytes. True when the
-## file is up to date afterwards.
-static func _save_png(image: Image, path: String, result: Result) -> bool:
-	return _save_bytes(image.save_png_to_buffer(), path, result)
 
 
 ## [param output]'s animated GIF of [param context]'s frames, at [param fps] frames per second

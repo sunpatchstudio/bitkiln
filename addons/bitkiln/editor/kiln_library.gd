@@ -134,7 +134,7 @@ func bake(recipe: BitKilnRecipe, chain := Chain.new()) -> BitKilnBaker.Result:
 			return
 		if move_file(old_path, new_path):
 			moved.append_array([old_path, new_path])
-	var result := BitKilnBaker.bake(recipe, relocate)
+	var result := BitKilnBaker.bake(recipe, relocate, [], _fingerprints.get_value("sums", recipe.resource_path, {}))
 	for old_path in old_files:
 		if not old_path in result.files and not old_path in moved and FileAccess.file_exists(old_path):
 			result.warnings.append("%s isn't written any more; delete it if nothing uses it." % old_path)
@@ -194,6 +194,11 @@ func bake(recipe: BitKilnRecipe, chain := Chain.new()) -> BitKilnBaker.Result:
 			_fingerprints.set_value("fingerprints", path, fingerprint)
 			_fingerprints.set_value("outputs", path, result.files)
 			_fingerprints.set_value("keys", path, result.keys)
+			var sums := {}
+			for file in result.files:
+				if file.get_extension() == "png":
+					sums[file] = FileAccess.get_md5(file)
+			_fingerprints.set_value("sums", path, sums)
 			_fingerprints.save(_cache_path())
 	else:
 		_errors[path] = true
