@@ -14,11 +14,14 @@ func run() -> void:
 	EditorInterface.get_editor_undo_redo().get_history_undo_redo(EditorUndoRedoManager.GLOBAL_HISTORY).undo()
 	check(await until(func() -> bool: return _pixel(path, 0, 0).is_equal_approx(Color.RED), 200), "and undone")
 
-	dock._on_picked(Color.BLUE)
-	kiln()._save_external_data()
-	check(_pixel(path, 0, 0).is_equal_approx(Color.BLUE), "saving the project saves a change that's waiting")
 	dock._on_picked(Color.YELLOW)
 	EditorInterface.set_plugin_enabled(PLUGIN, false)
-	check(_pixel(path, 0, 0).is_equal_approx(Color.YELLOW), "so does closing the editor or switching the plugin off")
+	check(_pixel(path, 0, 0).is_equal_approx(Color.YELLOW), "closing the editor or switching the plugin off saves a change that's waiting")
 	EditorInterface.set_plugin_enabled(PLUGIN, true)
 	await wait(10)
+	dock = kiln()._palette_dock
+	dock.open_palette(path)
+	dock.select_swatch(0, 0)
+	dock._on_picked(Color.BLUE)
+	kiln()._save_external_data()
+	check(_pixel(path, 0, 0).is_equal_approx(Color.BLUE), "saving the project does too")
