@@ -13,7 +13,8 @@ extends BitKilnOp
 ## the new colors.
 
 ## One variant each. Two-row palettes map row 0 to row 1; one-row palettes replace the
-## colors of [member base_palette], in order.
+## colors of [member base_palette], in order; an empty (transparent) slot between them erases
+## its color.
 @export var palettes: Array[Texture2D] = []
 ## The colors one-row palettes replace, in the same order. Usually a palette of the
 ## sprite's original colors.
@@ -76,8 +77,12 @@ func _mapping(palette: Texture2D, context: BitKilnContext) -> Array:
 		if base_palette == null:
 			context.warn("Palette Swap: %s has one row, so it needs a base palette." % palette.resource_path.get_file())
 			return []
-		find = BitKilnPalette.load_colors(base_palette, 0)
-		replace = BitKilnPalette.load_colors(palette, 0)
+		# A palette with empty slots lines up with the base slot by slot; one without goes by order.
+		replace = _without_padding(_row(palette, 0))
+		if replace.has(0):
+			find = _without_padding(_row(base_palette, 0))
+		else:
+			find = BitKilnPalette.load_colors(base_palette, 0)
 	if find.size() != replace.size():
 		context.warn("Palette Swap: %s has %d colors but replaces %d; the extra ones are ignored."
 			% [palette.resource_path.get_file(), replace.size(), find.size()])
@@ -95,6 +100,14 @@ static func _row(palette: Texture2D, row: int) -> PackedInt32Array:
 	for x in buffer.width:
 		colors.append(buffer.pixels[row * buffer.width + x])
 	return colors
+
+
+## [param colors] without the transparent ones at the end.
+static func _without_padding(colors: PackedInt32Array) -> PackedInt32Array:
+	var size := colors.size()
+	while size > 0 and colors[size - 1] == 0:
+		size -= 1
+	return colors.slice(0, size)
 
 
 func _swap(buffer: BitKilnBuffer, find: PackedInt32Array, replace: PackedInt32Array) -> void:
