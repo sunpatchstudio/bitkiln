@@ -453,6 +453,9 @@ func refresh_list() -> void:
 		var recipe := _library.load_recipe(path)
 		if recipe != null:
 			_set_status_icon(item, _library.get_status(recipe))
+		else:
+			item.set_icon(0, _icon("StatusError"))
+			item.set_tooltip_text(0, path + "\nCouldn't load it: a file it uses is missing or broken. See the Output panel.")
 		if _recipe != null and path == _recipe.resource_path:
 			item.select(0)
 	_update_status()
@@ -698,7 +701,11 @@ func _on_baked(recipe_path: String, result: BitKilnBaker.Result) -> void:
 func _bake_stale() -> void:
 	for path in _library.get_recipe_paths():
 		var recipe := _library.load_recipe(path)
-		if recipe != null and _library.get_status(recipe) != Library.Status.BAKED:
+		if recipe == null:
+			var broken := BitKilnBaker.Result.new()
+			broken.errors.append("Couldn't load the recipe: a file it uses is missing or broken.")
+			_on_baked(path, broken)
+		elif _library.get_status(recipe) != Library.Status.BAKED:
 			await _library.bake(recipe)
 
 
