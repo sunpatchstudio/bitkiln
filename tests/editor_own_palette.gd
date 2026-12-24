@@ -57,3 +57,29 @@ func run() -> void:
 	reimport("res://art/k.png", solid(4, 4, Color.YELLOW))
 	result = await library.bake(library.load_recipe("res://art/k2_kiln.tres"))
 	check(result.ok and _pixel("res://art/k_palette.png", 0, 0).is_equal_approx(Color.YELLOW), "a renamed recipe makes its palette again: %s" % str(result.errors))
+
+	# Making one palette again leaves the one next to it alone.
+	var twin := await import_png("res://art/m.png", solid(4, 4, Color.RED))
+	var other := await import_png("res://art/n.png", solid(4, 4, Color.GREEN))
+	var maker := BitKilnOutput.create(K.PALETTE, "{dir}/{name}_palette.png")
+	r = add_recipe(recipe([twin, other], [], [maker]), "res://art/mn_kiln.tres")
+	r.auto_bake = false
+	await library.bake(r)
+	for name: String in ["m", "n"]:
+		var op := BitKilnQuantize.new()
+		op.palette = load("res://art/%s_palette.png" % name)
+		r.ops.append(op)
+	maker.skip_ops.assign(r.ops)
+	ResourceSaver.save(r, "res://art/mn_kiln.tres")
+	reimport("res://art/n_palette.png", solid(1, 1, Color.PURPLE))
+	DirAccess.remove_absolute("res://art/m_palette.png")
+	DirAccess.remove_absolute("res://art/m_palette.png.import")
+	filesystem().scan()
+	await until(func() -> bool: return not filesystem().is_scanning())
+	result = await library.bake(r)
+	check(FileAccess.file_exists("res://art/m_palette.png") and _pixel("res://art/n_palette.png", 0, 0).is_equal_approx(Color.PURPLE),
+		"making one palette again keeps another changed by hand")
+
+	# The build script goes by the editor's records when there are any.
+	OS.execute(OS.get_executable_path(), ["--headless", "--path", ProjectSettings.globalize_path("res://"), "--script", "res://addons/bitkiln/tools/bake_all.gd"])
+	check(_pixel("res://art/n_palette.png", 0, 0).is_equal_approx(Color.PURPLE), "bake_all keeps it too")

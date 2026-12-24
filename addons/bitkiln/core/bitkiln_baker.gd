@@ -135,10 +135,10 @@ static func run(recipe: BitKilnRecipe, op_count := -1, source_index := 0, skip: 
 ## [param before_save] is called as [code](path, index)[/code] before each file is saved,
 ## [code]index[/code] being its place in [member Result.files]; the editor uses it to move
 ## a file whose path changed, so references to it keep working.
-## [param only], when it isn't empty, is the outputs to write. [param sums] is what the recipe
+## [param only], when it isn't empty, is the files to write. [param sums] is what the recipe
 ## wrote before, path -> MD5: a palette or texture its ops read isn't replaced when it was
 ## made or changed by hand.
-static func bake(recipe: BitKilnRecipe, before_save := Callable(), only: Array[BitKilnOutput] = [], sums := {}) -> Result:
+static func bake(recipe: BitKilnRecipe, before_save := Callable(), only := PackedStringArray(), sums := {}) -> Result:
 	var result := Result.new()
 	if recipe.outputs.is_empty():
 		result.warnings.append("No outputs: nothing to write.")
@@ -151,10 +151,6 @@ static func bake(recipe: BitKilnRecipe, before_save := Callable(), only: Array[B
 			return result
 		for group in output_groups(recipe):
 			var outputs: Array[BitKilnOutput] = group.outputs
-			if not only.is_empty():
-				outputs = outputs.filter(func(output: BitKilnOutput) -> bool: return output in only)
-				if outputs.is_empty():
-					continue
 			var contexts := run(recipe, -1, source_index, group.skip)
 			if contexts.is_empty():
 				result.errors.append("Couldn't read the source image %s." % source_path)
@@ -163,7 +159,7 @@ static func bake(recipe: BitKilnRecipe, before_save := Callable(), only: Array[B
 				for warning in context.warnings:
 					if not warning in result.warnings:
 						result.warnings.append(warning)
-				_write_outputs(recipe, outputs, context, source_path, inputs, seen, result, before_save, sums)
+				_write_outputs(recipe, outputs, context, source_path, inputs, seen, result, before_save, only, sums)
 	return result
 
 
@@ -227,12 +223,14 @@ static func _output_key(recipe: BitKilnRecipe, output: BitKilnOutput, source_pat
 
 
 static func _write_outputs(recipe: BitKilnRecipe, outputs: Array[BitKilnOutput], context: BitKilnContext,
-		source_path: String, inputs: Dictionary, seen: Dictionary, result: Result, before_save: Callable, sums: Dictionary) -> void:
+		source_path: String, inputs: Dictionary, seen: Dictionary, result: Result, before_save: Callable, only: PackedStringArray, sums: Dictionary) -> void:
 	var written_layers := {} # Kind -> path, for the outputs built from them
 	for output in outputs:
 		if output.kind in [BitKilnOutput.Kind.CANVAS_TEXTURE, BitKilnOutput.Kind.SPRITE_FRAMES, BitKilnOutput.Kind.TILE_SET]:
 			continue
 		var path := output.resolve(source_path, recipe.resource_path, context.variant)
+		if not only.is_empty() and not path in only:
+			continue
 		var layer := BitKilnContext.NORMAL if output.kind == BitKilnOutput.Kind.NORMAL else BitKilnContext.COLOR
 		var error := _check_path(recipe, output, path, inputs, seen)
 		if not error.is_empty():
@@ -259,6 +257,8 @@ static func _write_outputs(recipe: BitKilnRecipe, outputs: Array[BitKilnOutput],
 			before_save.call(path, result.files.size())
 		if _save_bytes(bytes, path, result) and output.kind != BitKilnOutput.Kind.GIF:
 			written_layers[output.kind] = path
+	if not only.is_empty():
+		return
 	for output in outputs:
 		if not output.kind in [BitKilnOutput.Kind.CANVAS_TEXTURE, BitKilnOutput.Kind.SPRITE_FRAMES, BitKilnOutput.Kind.TILE_SET]:
 			continue
@@ -582,5 +582,6 @@ static func _describe(value: Variant, hash_files: bool, look_at_files := true) -
 		var entries := PackedStringArray()
 		for key: Variant in value:
 			entries.append("%s: %s" % [var_to_str(key), _describe(value[key], hash_files, look_at_files)])
+		entries.sort() # a file may give them back in another order
 		return "{%s}" % ", ".join(entries)
 	return var_to_str(value)

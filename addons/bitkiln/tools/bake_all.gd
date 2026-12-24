@@ -16,6 +16,9 @@ func _init() -> void:
 	var recipes := PackedStringArray()
 	_find_recipes("res://", recipes)
 	var failed := 0
+	# What the editor baked here before, if anything: tells palettes changed by hand.
+	var records := ConfigFile.new()
+	records.load("res://.godot/editor/bitkiln.cfg")
 	for path in recipes:
 		var recipe := load(path) as BitKilnRecipe
 		var problem := BitKilnBaker.load_problem(path)
@@ -23,7 +26,7 @@ func _init() -> void:
 			printerr("%s: FAILED\n  error: %s" % [path, problem if not problem.is_empty() else "couldn't load the recipe; see the messages above."])
 			failed += 1
 			continue
-		var result := BitKilnBaker.bake(recipe)
+		var result := BitKilnBaker.bake(recipe, Callable(), PackedStringArray(), records.get_value("sums", path, {}))
 		var status := "ok" if result.ok else "FAILED"
 		var editor_made := result.canvas_textures + result.sprite_frames + result.tile_sets
 		print("%s: %s (%d written, %d up to date)" % [path, status, result.written.size(),

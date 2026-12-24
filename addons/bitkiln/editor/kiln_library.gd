@@ -76,8 +76,9 @@ func add_recipe_path(path: String) -> void:
 func load_recipe(path: String) -> BitKilnRecipe:
 	if not ResourceLoader.exists(path):
 		return null
-	_check_complete(path)
-	return ResourceLoader.load(path) as BitKilnRecipe
+	var recipe := ResourceLoader.load(path) as BitKilnRecipe
+	_check_complete(path) # may load it again, into the same object
+	return recipe
 
 
 ## Why the recipe at [param path] can't be baked now, or "". A file it uses may be missing;
@@ -85,28 +86,54 @@ func load_recipe(path: String) -> BitKilnRecipe:
 ## loaded again, unless it has unsaved edits. Those are never thrown away, and what it lacks
 ## can't be told from what was edited, so then it waits until it's saved.
 func _check_complete(path: String) -> String:
+	if not _incomplete.is_empty() and not _incomplete.has(path) and ResourceLoader.has_cached(path):
+		var renamed := ResourceLoader.load(path)
+		for old_path: String in _incomplete.keys():
+			if _incomplete[old_path].recipe.get_ref() == renamed:
+				_incomplete[path] = _incomplete[old_path]
+				_incomplete.erase(old_path)
 	var problems := BitKilnBaker.load_problems(path)
 	var shown := ResourceLoader.load(path) as BitKilnRecipe if not problems.is_empty() or _incomplete.has(path) else null
 	if not problems.is_empty():
 		if not _incomplete.has(path):
 			_incomplete[path] = {"file": problems.keys()[0], "edited": shown == null or not _is_saved(shown), "checked": ""}
 			_incomplete[path].signature = _signature(shown)
+		_incomplete[path].recipe = weakref(shown) # to know it by when it's renamed
 		return problems.values()[0] + " Put it back, or pick another one and save the recipe."
 	if not _incomplete.has(path):
 		return ""
 	var state: Dictionary = _incomplete[path]
-	var now := "%s %d" % [_signature(shown), FileAccess.get_modified_time(path)]
+	state.recipe = weakref(shown)
+	var own_files := _own_files(path, {})
+	var now := _signature(shown)
+	for file: String in own_files:
+		now += FileAccess.get_md5(file)
 	if state.checked != now: # loading a copy is slow: only when something changed
 		if not _is_saved(shown):
 			if state.edited or _signature(shown) != state.signature:
 				state.checked = now
 			else:
-				_reload(path, {})
+				# Into the objects everyone holds, the ops' files before the recipe.
+				var files := own_files.keys()
+				files.reverse()
+				for file: String in files:
+					ResourceLoader.load(file, "", ResourceLoader.CACHE_MODE_REPLACE)
 	if state.checked == now:
-		return "%s was opened while %s was missing, and has unsaved changes. Check that it's still used, then save the recipe." \
-			% [path.get_file(), state.file]
+		return "%s was opened while %s was missing, and has unsaved changes. Check that it's still used, then save %s." \
+			% [path.get_file(), state.file, " and ".join(own_files.keys().map(func(file: String) -> String: return file.get_file()))]
 	_incomplete.erase(path)
 	return ""
+
+
+## The resource files the recipe at [param path] is saved in: its own, and those of its ops
+## and what they use.
+static func _own_files(path: String, found: Dictionary) -> Dictionary:
+	found[path] = true
+	for dependency in ResourceLoader.get_dependencies(path):
+		var file := dependency.get_slice("::", dependency.get_slice_count("::") - 1)
+		if file.get_extension() in ["tres", "res"] and not found.has(file) and ResourceLoader.exists(file):
+			_own_files(file, found)
+	return found
 
 
 static func _signature(recipe: BitKilnRecipe) -> String:
@@ -117,17 +144,6 @@ static func _signature(recipe: BitKilnRecipe) -> String:
 static func _is_saved(recipe: BitKilnRecipe) -> bool:
 	var saved := ResourceLoader.load(recipe.resource_path, "", ResourceLoader.CACHE_MODE_IGNORE_DEEP) as BitKilnRecipe
 	return _signature(recipe) == _signature(saved)
-
-
-## Loads the resource at [param path] again, into the object everyone holds, after the
-## resources saved as their own files it uses.
-static func _reload(path: String, seen: Dictionary) -> void:
-	seen[path] = true
-	for dependency in ResourceLoader.get_dependencies(path):
-		var file := dependency.get_slice("::", dependency.get_slice_count("::") - 1)
-		if file.get_extension() in ["tres", "res"] and not seen.has(file) and ResourceLoader.exists(file):
-			_reload(file, seen)
-	ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_REPLACE)
 
 
 func get_status(recipe: BitKilnRecipe) -> Status:
@@ -182,7 +198,7 @@ func bake(recipe: BitKilnRecipe, chain := Chain.new()) -> BitKilnBaker.Result:
 			return
 		if move_file(old_path, new_path):
 			moved.append_array([old_path, new_path])
-	var result := BitKilnBaker.bake(recipe, relocate, [], _fingerprints.get_value("sums", recipe.resource_path, {}))
+	var result := BitKilnBaker.bake(recipe, relocate, PackedStringArray(), _fingerprints.get_value("sums", recipe.resource_path, {}))
 	result.warnings.append_array(restored)
 	for old_path in old_files:
 		if not old_path in result.files and not old_path in moved and FileAccess.file_exists(old_path):
@@ -270,7 +286,7 @@ func _restore_files(path: String) -> PackedStringArray:
 	if recipe == null:
 		return done
 	var again := PackedStringArray()
-	var makers: Array[BitKilnOutput] = []
+	var makeable := PackedStringArray()
 	for file: String in problems:
 		if FileAccess.file_exists(file):
 			var import := ConfigFile.new()
@@ -278,14 +294,13 @@ func _restore_files(path: String) -> PackedStringArray:
 					and BitKilnBaker.load_image_file(file) != null:
 				again.append(file)
 			continue
-		var maker := _maker(recipe, file)
-		if maker == null:
+		if not _makes(recipe, file):
 			return done # something else is missing: what they'd make could be wrong
-		makers.append(maker)
+		makeable.append(file)
 	if not again.is_empty() and not EditorInterface.get_resource_filesystem().is_scanning():
 		EditorInterface.get_resource_filesystem().reimport_files(again)
-	if not makers.is_empty() and makers.size() == problems.size():
-		var made := BitKilnBaker.bake(recipe, Callable(), makers)
+	if not makeable.is_empty() and makeable.size() == problems.size():
+		var made := BitKilnBaker.bake(recipe, Callable(), makeable)
 		if made.ok:
 			await _scan(made.written)
 			for file in made.written:
@@ -293,8 +308,8 @@ func _restore_files(path: String) -> PackedStringArray:
 	return done
 
 
-## The output of [param recipe] that writes [param file] without some of the ops, or null.
-static func _maker(recipe: BitKilnRecipe, file: String) -> BitKilnOutput:
+## Whether an output of [param recipe] writes [param file] without some of the ops.
+static func _makes(recipe: BitKilnRecipe, file: String) -> bool:
 	for output in recipe.outputs:
 		if output == null or not output.kind in [BitKilnOutput.Kind.COLOR, BitKilnOutput.Kind.PALETTE]:
 			continue
@@ -302,8 +317,8 @@ static func _maker(recipe: BitKilnRecipe, file: String) -> BitKilnOutput:
 			continue
 		for index in recipe.get_run_count():
 			if output.resolve(recipe.get_naming_path(index), recipe.resource_path, "") == file:
-				return output
-	return null
+				return true
+	return false
 
 
 ## Why a recipe without a source shouldn't be baked, or "": it had one last time, and those
