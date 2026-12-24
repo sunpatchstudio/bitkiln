@@ -17,6 +17,8 @@
 ## Known limits
 - A palette a recipe makes for itself has to be committed for `bake_all`: only the editor can make a deleted one again.
 - Saving a recipe while an op's file or palette is missing drops it for good, and the next bake goes without. Only a lost source is noticed.
+- A palette a recipe makes itself is only known to be changed by hand from the bake record in `.godot`: not in a fresh checkout, or after renaming the recipe.
+- Two recipes sharing a saved op or gradient: if one was opened while a file was missing, the other can bake without it, or lose unsaved edits to the shared file.
 - Files are paired by source, output number and variant. Removing the first of two Color outputs while moving the second, or replacing one palette with another, still hands over the old file's UID.
 - A fixed recipe has to be saved before it bakes: the check reads the file.
 - Shader `#include` files don't count as changes.

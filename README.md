@@ -172,7 +172,8 @@ and the variant's name, or nothing). Without a source, `{dir}` and `{name}` come
 itself, minus a `_kiln` suffix (`spark_kiln.tres` bakes `spark.png`). The default is
 `{out}{variant}.png`. A recipe never
 overwrites its sources, itself, or a palette or texture its ops read (except one it makes itself,
-with an output that leaves those ops out, and that you didn't change), and files whose bytes didn't change aren't rewritten (so they don't
+with an output that leaves those ops out; if you change that one by hand, BitKiln notices as long as
+it has its bake record, so not in a fresh checkout or after renaming the recipe), and files whose bytes didn't change aren't rewritten (so they don't
 reimport for nothing).
 
 Each output has an **Ops Used by This Output** checklist in the Inspector. Uncheck ops to leave
@@ -891,7 +892,7 @@ returns a context per variant (see [BitKilnPaletteSwap](docs/classes/BitKilnPale
 | Outlines, shadows or glows are cut off | They have nowhere to go: put a [BitKilnPad](docs/classes/BitKilnPad.md) before them. On sheets, ops stop at frame edges on purpose. |
 | A recipe didn't bake again after I changed the source | `auto_bake` is off, or Godot hasn't reimported the file yet (it does when the editor window regains focus). Click **Bake** to force it. |
 | "the color PNG isn't imported yet; bake again" | A Sprite Frames, Canvas Texture or Tile Set output needs its PNG imported first. Bake once more. |
-| A recipe shows as failed and won't bake | An image, palette or op it uses was deleted or moved. The log names the file: put it back, or pick another one and save the recipe. If the recipe has unsaved changes by then, they stay: check that what was missing is still set, and save it. BitKiln writes nothing until then, so the last good files stay. |
+| A recipe shows as failed and won't bake | An image, palette or op it uses was deleted or moved. The log names the file: put it back, or pick another one and save the recipe. If the recipe has unsaved changes by then, they stay: check that what was missing is still set, and save the files the log names. BitKiln writes nothing until then, so the last good files stay. |
 | Every recipe shows as changed after cloning the project | Bake records live in `.godot/editor`, which isn't committed. **Bake All Stale** once, or run `addons/bitkiln/tools/bake_all.gd` in CI. |
 | Bake Material does nothing in a build script | It needs a renderer, so `--headless` runs skip it with a warning. Bake it in the editor. |
 | The preview is slow | Large sheets with 4× scalers or RotSprite take a while. Turn those ops off with their **Enabled** switch while tuning the others. |

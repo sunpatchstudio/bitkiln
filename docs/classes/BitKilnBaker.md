@@ -12,7 +12,7 @@ Runs [BitKilnRecipe](BitKilnRecipe.md)s and writes their outputs.
 
 | Return | Signature |
 |---|---|
-| [BitKilnBaker.Result](BitKilnBaker.Result.md) | [bake](#method-bake)(recipe: [BitKilnRecipe](BitKilnRecipe.md), before_save: Callable = Callable(), only: Array[[BitKilnOutput](BitKilnOutput.md)] = [], sums: Dictionary = {}) static |
+| [BitKilnBaker.Result](BitKilnBaker.Result.md) | [bake](#method-bake)(recipe: [BitKilnRecipe](BitKilnRecipe.md), before_save: Callable = Callable(), only: PackedStringArray = PackedStringArray(), sums: Dictionary = {}) static |
 | String | [edit_signature](#method-edit_signature)(recipe: [BitKilnRecipe](BitKilnRecipe.md)) static |
 | PackedInt32Array | [empty_frames](#method-empty_frames)(context: [BitKilnContext](BitKilnContext.md)) static |
 | String | [fingerprint](#method-fingerprint)(recipe: [BitKilnRecipe](BitKilnRecipe.md)) static |
@@ -37,9 +37,9 @@ Runs [BitKilnRecipe](BitKilnRecipe.md)s and writes their outputs.
 ## Method Descriptions
 
 <a id="method-bake"></a>
-### [BitKilnBaker.Result](BitKilnBaker.Result.md) bake(recipe: [BitKilnRecipe](BitKilnRecipe.md), before_save: Callable = Callable(), only: Array[[BitKilnOutput](BitKilnOutput.md)] = [], sums: Dictionary = {}) static
+### [BitKilnBaker.Result](BitKilnBaker.Result.md) bake(recipe: [BitKilnRecipe](BitKilnRecipe.md), before_save: Callable = Callable(), only: PackedStringArray = PackedStringArray(), sums: Dictionary = {}) static
 
-Runs the recipe on every source and saves the outputs. Outputs that leave out ops ([BitKilnOutput.skip_ops](BitKilnOutput.md#property-skip_ops)) get their own run; outputs with the same ops share one. `before_save` is called as `(path, index)` before each file is saved, `index` being its place in `Result.files`; the editor uses it to move a file whose path changed, so references to it keep working. `only`, when it isn't empty, is the outputs to write. `sums` is what the recipe wrote before, path -> MD5: a palette or texture its ops read isn't replaced when it was made or changed by hand.
+Runs the recipe on every source and saves the outputs. Outputs that leave out ops ([BitKilnOutput.skip_ops](BitKilnOutput.md#property-skip_ops)) get their own run; outputs with the same ops share one. `before_save` is called as `(path, index)` before each file is saved, `index` being its place in `Result.files`; the editor uses it to move a file whose path changed, so references to it keep working. `only`, when it isn't empty, is the files to write. `sums` is what the recipe wrote before, path -> MD5: a palette or texture its ops read isn't replaced when it was made or changed by hand.
 
 ---
 
