@@ -91,6 +91,11 @@ func _rotate_into(context: BitKilnContext, big: BitKilnBuffer, degrees: float, o
 	var theta := deg_to_rad(degrees)
 	var cos_t := cos(theta)
 	var sin_t := sin(theta)
+	if exact:
+		# cos(90°) isn't quite 0: on frames with one odd and one even side, where samples land
+		# right between two pixels, that error dropped some and doubled others.
+		cos_t = roundf(cos_t)
+		sin_t = roundf(sin_t)
 	var bp := big.pixels
 	var bw := big.width
 	var source_center := Vector2(size) * 0.5
