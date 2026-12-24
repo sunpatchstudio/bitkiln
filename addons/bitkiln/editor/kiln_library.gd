@@ -80,14 +80,18 @@ func bake(recipe: BitKilnRecipe, chain := PackedStringArray()) -> BitKilnBaker.R
 	# output) are moved there first, with their import settings and UIDs, so scenes and
 	# resources using them keep working.
 	var old_files: PackedStringArray = _fingerprints.get_value("outputs", recipe.resource_path, PackedStringArray())
-	var planned := BitKilnBaker.planned_files(recipe) if not old_files.is_empty() else PackedStringArray()
+	var old_keys: PackedStringArray = _fingerprints.get_value("keys", recipe.resource_path, PackedStringArray())
+	var planned := BitKilnBaker.planned_keys(recipe) if not old_files.is_empty() else {}
 	var moved: Array[String] = [] # from, to, from, to… (an Array: lambdas share it, unlike packed arrays)
 	var relocate := func(new_path: String, index: int) -> void:
-		if index >= old_files.size():
+		if new_path in old_files or FileAccess.file_exists(new_path):
 			return
-		var old_path := old_files[index]
-		if old_path == new_path or old_path in planned or not FileAccess.file_exists(old_path) \
-				or FileAccess.file_exists(new_path):
+		var old_index := _old_index(planned.get(new_path, ""), index, old_keys, planned.values()) \
+			if old_keys.size() == old_files.size() else index
+		if old_index < 0 or old_index >= old_files.size():
+			return
+		var old_path := old_files[old_index]
+		if planned.has(old_path) or old_path in moved or not FileAccess.file_exists(old_path):
 			return
 		if move_file(old_path, new_path):
 			moved.append_array([old_path, new_path])
@@ -145,11 +149,29 @@ func bake(recipe: BitKilnRecipe, chain := PackedStringArray()) -> BitKilnBaker.R
 		if not path.is_empty():
 			_fingerprints.set_value("fingerprints", path, BitKilnBaker.fingerprint(recipe))
 			_fingerprints.set_value("outputs", path, result.files)
+			_fingerprints.set_value("keys", path, result.keys)
 			_fingerprints.save(_cache_path())
 	else:
 		_errors[path] = true
 	baked.emit(path, result)
 	return result
+
+
+## Which of the files written last time (their [member BitKilnBaker.Result.keys] in
+## [param old_keys]) the new file number [param index], holding [param key], continues; -1 for
+## none. That's the one that held the same thing, or when nothing did, the one in its place
+## if what it held is gone: its source was renamed or deleted, or its variant was renamed.
+static func _old_index(key: String, index: int, old_keys: PackedStringArray, new_keys: Array) -> int:
+	var same := old_keys.find(key)
+	if same >= 0:
+		return same
+	if index >= old_keys.size() or old_keys[index] in new_keys:
+		return -1
+	var old := old_keys[index].split("|")
+	var new := key.split("|")
+	if old.size() != 3 or new.size() != 3 or old[1] != new[1]:
+		return -1
+	return index if old[0] == new[0] or not FileAccess.file_exists(old[0]) else -1
 
 
 ## Scans the filesystem and waits until it's done and [param imported] are imported.

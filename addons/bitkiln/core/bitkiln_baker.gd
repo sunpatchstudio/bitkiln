@@ -14,6 +14,10 @@ class Result:
 	var written: PackedStringArray = []
 	## Every output file, written or already up to date.
 	var files: PackedStringArray = []
+	## What each of [member files] holds, so a file can be recognized when its path changes:
+	## the source's path, the output's kind and its number among those, and the variant,
+	## separated by [code]|[/code].
+	var keys: PackedStringArray = []
 	## Why files couldn't be written. Empty when the bake worked.
 	var errors: PackedStringArray = []
 	## Problems that didn't stop the bake, from the ops and the outputs.
@@ -182,7 +186,12 @@ static func output_groups(recipe: BitKilnRecipe) -> Array[Dictionary]:
 ## Every file [param recipe] writes with its current sources, ops and outputs, in the
 ## order [method bake] writes them. Runs the ops, since variants decide the files.
 static func planned_files(recipe: BitKilnRecipe) -> PackedStringArray:
-	var files := PackedStringArray()
+	return PackedStringArray(planned_keys(recipe).keys())
+
+
+## Like [method planned_files], with what each file holds: path -> its [member Result.keys] entry.
+static func planned_keys(recipe: BitKilnRecipe) -> Dictionary:
+	var files := {}
 	for source_index in recipe.get_run_count():
 		var source_path := recipe.get_naming_path(source_index)
 		for group in output_groups(recipe):
@@ -193,8 +202,21 @@ static func planned_files(recipe: BitKilnRecipe) -> PackedStringArray:
 						var editor_made := output.kind in [BitKilnOutput.Kind.CANVAS_TEXTURE, BitKilnOutput.Kind.SPRITE_FRAMES,
 							BitKilnOutput.Kind.TILE_SET]
 						if editor_made == (kind_pass == 1):
-							files.append(output.resolve(source_path, recipe.resource_path, context.variant))
+							var path := output.resolve(source_path, recipe.resource_path, context.variant)
+							if not files.has(path):
+								files[path] = _output_key(recipe, output, source_path, context.variant)
 	return files
+
+
+## What a file holds, however its path changes (see [member Result.keys]).
+static func _output_key(recipe: BitKilnRecipe, output: BitKilnOutput, source_path: String, variant: String) -> String:
+	var number := 0
+	for other in recipe.outputs:
+		if other == output:
+			break
+		if other != null and other.kind == output.kind:
+			number += 1
+	return "|".join([source_path, "%d.%d" % [output.kind, number], variant])
 
 
 static func _write_outputs(recipe: BitKilnRecipe, outputs: Array[BitKilnOutput], context: BitKilnContext,
@@ -213,6 +235,7 @@ static func _write_outputs(recipe: BitKilnRecipe, outputs: Array[BitKilnOutput],
 			result.errors.append("%s: there's no normal map to save. Add a BitKilnNormalMap op." % path.get_file())
 			continue
 		seen[path] = true
+		result.keys.append(_output_key(recipe, output, source_path, context.variant))
 		if before_save.is_valid():
 			before_save.call(path, result.files.size())
 		if output.kind == BitKilnOutput.Kind.GIF:
@@ -236,6 +259,7 @@ static func _write_outputs(recipe: BitKilnRecipe, outputs: Array[BitKilnOutput],
 				% [path.get_file(), " and a Normal" if needs_normal else ""])
 			continue
 		seen[path] = true
+		result.keys.append(_output_key(recipe, output, source_path, context.variant))
 		if before_save.is_valid():
 			before_save.call(path, result.files.size())
 		result.files.append(path)
