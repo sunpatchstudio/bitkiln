@@ -71,11 +71,18 @@ func _exit_tree() -> void:
 	remove_context_menu_plugin(_context_menu)
 	remove_dock(_dock)
 	_dock.queue_free()
+	_palette_dock.flush(false)
 	remove_dock(_palette_dock)
 	_palette_dock.queue_free()
 	remove_inspector_plugin(_op_inspector)
 	remove_inspector_plugin(_inspector)
 	remove_import_plugin(_importer)
+
+
+## Called when the project is saved or the editor closes.
+func _save_external_data() -> void:
+	if _palette_dock != null:
+		_palette_dock.flush()
 
 
 ## Inspecting a recipe shows it in the dock. Its ops and outputs are handled too, so

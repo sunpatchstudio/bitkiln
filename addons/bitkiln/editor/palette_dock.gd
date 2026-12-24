@@ -202,7 +202,7 @@ func _add_action(bar: Control, key: String, icon: StringName, tooltip: String, a
 
 ## Opens the palette at [param path] and shows the dock.
 func open_palette(path: String) -> void:
-	_flush()
+	flush()
 	var doc := Document.new()
 	var error := doc.load_file(path)
 	if not error.is_empty():
@@ -243,12 +243,14 @@ func get_path_open() -> String:
 	return _doc.path
 
 
-func _save() -> void:
+func _save(import := true) -> void:
 	if _doc.path.is_empty():
 		return
 	var error := _doc.save_file()
 	if not error.is_empty():
 		_show_error(error)
+		return
+	if not import:
 		return
 	_saved_time = FileAccess.get_modified_time(_doc.path)
 	_import(_doc.path, false)
@@ -256,11 +258,12 @@ func _save() -> void:
 	saved.emit(_doc.path)
 
 
-## Saves now if a save is waiting.
-func _flush() -> void:
+## Saves now if a save is waiting. Without [param import] the file is only written, for when
+## the dock is going away; the editor imports it on its next scan.
+func flush(import := true) -> void:
 	if not _save_timer.is_stopped():
 		_save_timer.stop()
-		_save()
+		_save(import)
 
 
 ## Lets the editor know the file changed, so it reimports it and recipes using it bake again.
@@ -474,7 +477,7 @@ func _on_menu(id: int) -> void:
 			if _doc.path.is_empty():
 				return
 			_pick_file("Save Palette As", EditorFileDialog.FILE_MODE_SAVE_FILE, _palette_filters(), func(path: String) -> void:
-				_flush()
+				flush()
 				create_palette(path, _doc.snapshot()))
 		5:
 			if not _doc.path.is_empty() and Engine.is_editor_hint():
