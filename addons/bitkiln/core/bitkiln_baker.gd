@@ -352,8 +352,33 @@ static func edit_signature(recipe: BitKilnRecipe) -> String:
 	return _describe(recipe, false).md5_text()
 
 
+## The files of every texture [param recipe]'s ops use, also through other resources (a saved
+## op's palette, a material's lookup texture).
+static func op_textures(recipe: BitKilnRecipe) -> PackedStringArray:
+	var result := PackedStringArray()
+	var seen := {}
+	for op in recipe.ops:
+		_collect_textures(op, result, seen)
+	return result
+
+
+static func _collect_textures(value: Variant, result: PackedStringArray, seen: Dictionary) -> void:
+	if value is Array:
+		for item: Variant in value:
+			_collect_textures(item, result, seen)
+	elif value is Dictionary:
+		_collect_textures(value.values(), result, seen)
+	elif value is Resource and not value is Script and not seen.has(value):
+		seen[value] = true
+		if value is Texture2D and not value.resource_path.is_empty():
+			result.append(value.resource_path)
+		for property in value.get_property_list():
+			if property.usage & PROPERTY_USAGE_STORAGE and property.type in [TYPE_OBJECT, TYPE_ARRAY, TYPE_DICTIONARY]:
+				_collect_textures(value.get(property.name), result, seen)
+
+
 ## The files [param recipe] is made of, which its outputs must not replace: every source
-## image, and the recipe itself. Lower case path -> what it is, since most Macs and Windows
+## image and texture its ops use, and the recipe itself. Lower case path -> what it is, since most Macs and Windows
 ## see names that differ only in case as one file.
 static func _input_files(recipe: BitKilnRecipe) -> Dictionary:
 	var inputs := {}
@@ -362,6 +387,9 @@ static func _input_files(recipe: BitKilnRecipe) -> Dictionary:
 	for texture in recipe.sources:
 		if texture != null and not texture.resource_path.is_empty():
 			inputs[texture.resource_path.to_lower()] = "source image"
+	for path in op_textures(recipe):
+		if not inputs.has(path.to_lower()):
+			inputs[path.to_lower()] = "palette or texture its ops use,"
 	return inputs
 
 
@@ -444,7 +472,7 @@ static func _describe(value: Variant, hash_files: bool) -> String:
 		for item: Variant in value:
 			items.append(_describe(item, hash_files))
 		return "[%s]" % ", ".join(items)
-	if value is Dictionary and value.values().any(func(item: Variant) -> bool: return item is Resource):
+	if value is Dictionary:
 		var entries := PackedStringArray()
 		for key: Variant in value:
 			entries.append("%s: %s" % [var_to_str(key), _describe(value[key], hash_files)])

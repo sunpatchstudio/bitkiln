@@ -57,3 +57,13 @@ func run() -> void:
 	r.outputs.assign([BitKilnOutput.create(K.PALETTE, "res://o2/{name}_p.png"), BitKilnOutput.create(K.COLOR, "res://o2/{name}.png"), BitKilnOutput.create(K.NORMAL, "res://o2/{name}_n.png")])
 	await library.bake(r)
 	check(uid("res://o2/a.png") == color and uid("res://o2/a_n.png") == normal, "outputs keep their files when another is added")
+
+	# An old output that became a source stays where it is.
+	r = add_recipe(recipe([a], [], [BitKilnOutput.create(K.COLOR, "res://src/{name}_big.png")]), "res://art/big_kiln.tres")
+	await library.bake(r)
+	reimport("res://src/a_big.png", solid(9, 9, Color.PURPLE))
+	r.sources.assign([a, load("res://src/a_big.png")])
+	r.outputs[0].path = "res://src/out/{name}.png"
+	await library.bake(r)
+	check(FileAccess.file_exists("res://src/a_big.png") and _pixel("res://src/a_big.png", 0, 0).is_equal_approx(Color.PURPLE),
+		"a source is never moved")

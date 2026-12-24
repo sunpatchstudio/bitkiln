@@ -97,6 +97,7 @@ func bake(recipe: BitKilnRecipe, chain := Chain.new()) -> BitKilnBaker.Result:
 	# resources using them keep working.
 	var old_files: PackedStringArray = _fingerprints.get_value("outputs", recipe.resource_path, PackedStringArray())
 	var old_keys: PackedStringArray = _fingerprints.get_value("keys", recipe.resource_path, PackedStringArray())
+	var inputs := BitKilnBaker._input_files(recipe)
 	var plan: Array[Dictionary] = [] # planned_keys(), worked out only when a path changed: it runs the ops
 	var moved: Array[String] = [] # from, to, from, to… (an Array: lambdas share it, unlike packed arrays)
 	var relocate := func(new_path: String, index: int) -> void:
@@ -110,7 +111,7 @@ func bake(recipe: BitKilnRecipe, chain := Chain.new()) -> BitKilnBaker.Result:
 		if old_index < 0 or old_index >= old_files.size():
 			return
 		var old_path := old_files[old_index]
-		if planned.has(old_path) or old_path in moved or not FileAccess.file_exists(old_path):
+		if planned.has(old_path) or inputs.has(old_path.to_lower()) or old_path in moved or not FileAccess.file_exists(old_path):
 			return
 		if move_file(old_path, new_path):
 			moved.append_array([old_path, new_path])
@@ -260,25 +261,8 @@ static func dependencies(recipe: BitKilnRecipe) -> PackedStringArray:
 	for texture in recipe.sources:
 		if texture != null:
 			result.append(texture.resource_path)
-	var seen := {}
-	for op in recipe.ops:
-		_collect_textures(op, result, seen)
+	result.append_array(BitKilnBaker.op_textures(recipe))
 	return result
-
-
-static func _collect_textures(value: Variant, result: PackedStringArray, seen: Dictionary) -> void:
-	if value is Array:
-		for item: Variant in value:
-			_collect_textures(item, result, seen)
-	elif value is Dictionary:
-		_collect_textures(value.values(), result, seen)
-	elif value is Resource and not value is Script and not seen.has(value):
-		seen[value] = true
-		if value is Texture2D and not value.resource_path.is_empty():
-			result.append(value.resource_path)
-		for property in value.get_property_list():
-			if property.usage & PROPERTY_USAGE_STORAGE and property.type in [TYPE_OBJECT, TYPE_ARRAY, TYPE_DICTIONARY]:
-				_collect_textures(value.get(property.name), result, seen)
 
 
 ## Problems with how pixel art is imported or displayed, for the dock:

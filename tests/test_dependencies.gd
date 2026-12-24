@@ -23,6 +23,10 @@ func _init() -> void:
 	material.parameters = {"lookup": palette}
 	_check(saved("res://dep/c_kiln.tres", [hero], [material], []), path, "Bake Material's parameters")
 
+	material = BitKilnMaterial.new()
+	material.parameters = {"lookups": [palette]}
+	_check(saved("res://dep/e_kiln.tres", [hero], [material], []), path, "a list in Bake Material's parameters")
+
 	var shader := Shader.new()
 	shader.code = "shader_type canvas_item; uniform sampler2D lookup;"
 	material = BitKilnMaterial.new()

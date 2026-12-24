@@ -29,4 +29,12 @@ func _init() -> void:
 	r = saved("res://art/big_kiln.tres", [big], [BitKilnPad.new()], [BitKilnOutput.create(K.COLOR, "{dir}/big.png")])
 	before = FileAccess.get_md5("res://art/Big.png")
 	check(not r.bake().ok and FileAccess.get_md5("res://art/Big.png") == before, "nor a source whose name differs only in case")
+
+	# A palette the recipe's own op reads.
+	var palette := file_texture("res://art/hero_palette.png", _two_rows(Color.WHITE, Color.RED))
+	swap = BitKilnPaletteSwap.new()
+	swap.palettes.assign([palette])
+	r = saved("res://art/pal_kiln.tres", [hero], [swap], [BitKilnOutput.create(K.PALETTE, "{dir}/{name}_palette.png")])
+	before = FileAccess.get_md5("res://art/hero_palette.png")
+	check(not r.bake().ok and FileAccess.get_md5("res://art/hero_palette.png") == before, "nor a palette its ops read")
 	finish()
