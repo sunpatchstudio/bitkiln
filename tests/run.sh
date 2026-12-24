@@ -16,6 +16,23 @@ cp -R "$here/../addons/bitkiln" "$project/addons/bitkiln"
 cp -R "$here" "$project/tests"
 cp -R "$here/editor_runner" "$project/addons/bitkiln_test_runner"
 export HOME="$project/home"
+# A self-contained Godot (a _sc_ or ._sc_ file beside it) keeps its editor settings next to
+# itself, whatever HOME says: run a copy without that file. On macOS that's the whole app,
+# since its signature doesn't hold outside it.
+bin=$(dirname "$godot")
+if [ -e "$bin/_sc_" ] || [ -e "$bin/._sc_" ]; then
+	case $bin in
+		*.app/Contents/MacOS)
+			cp -R "${bin%/Contents/MacOS}" "$project/home/Godot.app"
+			godot="$project/home/Godot.app/Contents/MacOS/$(basename "$godot")"
+			;;
+		*)
+			cp "$godot" "$project/home/godot"
+			godot="$project/home/godot"
+			;;
+	esac
+	rm -f "$(dirname "$godot")/_sc_" "$(dirname "$godot")/._sc_"
+fi
 write_project() { # the enabled plugins
 	cat > "$project/project.godot" <<PROJECT
 config_version=5
