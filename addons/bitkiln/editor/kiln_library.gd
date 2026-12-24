@@ -345,34 +345,60 @@ func _save_sprite_frames(spec: Dictionary) -> String:
 	if texture == null:
 		return "%s: the color PNG isn't imported yet; bake again." % path.get_file()
 	var frames := ResourceLoader.load(path) as SpriteFrames if ResourceLoader.exists(path) else null
-	if frames == null:
-		frames = SpriteFrames.new()
-	# Rebuilt in place, so scenes using it keep working.
-	for animation in frames.get_animation_names():
-		frames.remove_animation(animation)
 	var grid: Vector2i = spec.frames
 	var size: Vector2i = spec.frame_size
 	var empty: PackedInt32Array = spec.empty
 	var names: PackedStringArray = spec.names
 	var per_row: bool = spec.animations == BitKilnOutput.Animations.PER_ROW
+	var animations := {} # name -> the frames' regions
 	for row in (grid.y if per_row else 1):
 		var animation := StringName(names[row] if row < names.size() else ("row_%d" % row if per_row else "default"))
+		if animations.has(animation):
+			return "%s: two animations are named \"%s\"." % [path.get_file(), animation]
+		var regions: Array[Rect2] = []
+		var indices := range(row * grid.x, (row + 1) * grid.x) if per_row else range(grid.x * grid.y)
+		for index: int in indices:
+			if not spec.skip_empty or not index in empty:
+				regions.append(Rect2(Vector2(Vector2i(index % grid.x, index / grid.x) * size), Vector2(size)))
+		animations[animation] = regions
+	if frames != null and _same_frames(frames, texture, animations, spec):
+		return ""
+	if frames == null:
+		frames = SpriteFrames.new()
+	# Rebuilt in place, so scenes using it keep working.
+	for animation in frames.get_animation_names():
+		frames.remove_animation(animation)
+	for animation: StringName in animations:
 		frames.add_animation(animation)
 		frames.set_animation_speed(animation, spec.fps)
 		frames.set_animation_loop(animation, spec.loop)
-		var indices := range(row * grid.x, (row + 1) * grid.x) if per_row else range(grid.x * grid.y)
-		for index: int in indices:
-			if spec.skip_empty and index in empty:
-				continue
+		for region: Rect2 in animations[animation]:
 			var atlas := AtlasTexture.new()
 			atlas.atlas = texture
-			atlas.region = Rect2(Vector2(Vector2i(index % grid.x, index / grid.x) * size), Vector2(size))
+			atlas.region = region
 			frames.add_frame(animation, atlas)
 	var error := ResourceSaver.save(frames, path)
 	if error != OK:
 		return "Couldn't save %s: %s." % [path, error_string(error)]
 	EditorInterface.get_resource_filesystem().update_file(path)
 	return ""
+
+
+## Whether [param frames] already holds [param animations] (name -> regions of
+## [param texture]). Saving it again would only change its sub-resources' random ids.
+static func _same_frames(frames: SpriteFrames, texture: Texture2D, animations: Dictionary, spec: Dictionary) -> bool:
+	if frames.get_animation_names().size() != animations.size():
+		return false
+	for animation: StringName in animations:
+		var regions: Array[Rect2] = animations[animation]
+		if not frames.has_animation(animation) or frames.get_frame_count(animation) != regions.size() \
+				or not is_equal_approx(frames.get_animation_speed(animation), spec.fps) or frames.get_animation_loop(animation) != spec.loop:
+			return false
+		for i in regions.size():
+			var atlas := frames.get_frame_texture(animation, i) as AtlasTexture
+			if atlas == null or atlas.atlas != texture or atlas.region != regions[i] or frames.get_frame_duration(animation, i) != 1.0:
+				return false
+	return true
 
 
 const _PEERING := {
@@ -391,9 +417,10 @@ func _save_tile_set(spec: Dictionary) -> String:
 	var size: Vector2i = spec.frame_size
 	var grid: Vector2i = spec.frames
 	var masks: PackedInt32Array = spec.masks
-	var empty: PackedInt32Array = spec.empty
 	# Rebuilt in place (one atlas source, one terrain set), so TileMaps using it keep working.
 	var tile_set := ResourceLoader.load(path) as TileSet if ResourceLoader.exists(path) else null
+	if tile_set != null and _same_tiles(tile_set, texture, spec):
+		return ""
 	if tile_set == null:
 		tile_set = TileSet.new()
 	tile_set.tile_size = size
@@ -413,7 +440,7 @@ func _save_tile_set(spec: Dictionary) -> String:
 	source.texture_region_size = size
 	tile_set.add_source(source, 0)
 	for index in grid.x * grid.y:
-		if index in empty or (terrain and (index >= masks.size() or masks[index] < 0)):
+		if not _has_tile(index, spec):
 			continue
 		var coords := Vector2i(index % grid.x, index / grid.x)
 		source.create_tile(coords)
@@ -429,6 +456,46 @@ func _save_tile_set(spec: Dictionary) -> String:
 		return "Couldn't save %s: %s." % [path, error_string(error)]
 	EditorInterface.get_resource_filesystem().update_file(path)
 	return ""
+
+
+## Whether cell [param index] of a Tile Set output gets a tile.
+static func _has_tile(index: int, spec: Dictionary) -> bool:
+	var masks: PackedInt32Array = spec.masks
+	return not index in spec.empty and (masks.is_empty() or (index < masks.size() and masks[index] >= 0))
+
+
+## Whether [param tile_set] already has the tiles and terrain of [param spec]. Then it's left
+## alone: rebuilding it would drop what was added to it by hand (collisions, custom data).
+static func _same_tiles(tile_set: TileSet, texture: Texture2D, spec: Dictionary) -> bool:
+	var masks: PackedInt32Array = spec.masks
+	var terrain := not masks.is_empty()
+	var source := tile_set.get_source(0) as TileSetAtlasSource if tile_set.has_source(0) else null
+	if source == null or tile_set.get_source_count() != 1 or tile_set.tile_size != spec.frame_size \
+			or source.texture != texture or source.texture_region_size != spec.frame_size \
+			or tile_set.get_terrain_sets_count() != (1 if terrain else 0):
+		return false
+	if terrain and (tile_set.get_terrain_set_mode(0) != TileSet.TERRAIN_MODE_MATCH_CORNERS_AND_SIDES
+			or tile_set.get_terrains_count(0) != 1 or tile_set.get_terrain_name(0, 0) != spec.terrain_name
+			or not tile_set.get_terrain_color(0, 0).is_equal_approx(spec.terrain_color)):
+		return false
+	var grid: Vector2i = spec.frames
+	var count := 0
+	for index in grid.x * grid.y:
+		if not _has_tile(index, spec):
+			continue
+		count += 1
+		var coords := Vector2i(index % grid.x, index / grid.x)
+		if not source.has_tile(coords):
+			return false
+		if not terrain:
+			continue
+		var data := source.get_tile_data(coords, 0)
+		if data.terrain_set != 0 or data.terrain != 0:
+			return false
+		for bit: int in _PEERING:
+			if (data.get_terrain_peering_bit(_PEERING[bit]) == 0) != (masks[index] & bit != 0):
+				return false
+	return source.get_tiles_count() == count
 
 
 ## Moves a file and its [code].import[/code] (which keeps its UID) to [param to], and

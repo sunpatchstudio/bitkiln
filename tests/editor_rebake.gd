@@ -1,0 +1,47 @@
+@tool
+extends "res://tests/editor_docs.gd"
+## Baking again without a change leaves every file as it was.
+
+
+func run() -> void:
+	var library = kiln()._library
+	var five := await import_png("res://art/tiles.png", solid(20, 4, Color.RED))
+	var r := add_recipe(recipe([five], [BitKilnAutotile.new()], [BitKilnOutput.create(K.COLOR), BitKilnOutput.create(K.SPRITE_FRAMES),
+		BitKilnOutput.create(K.TILE_SET)], Vector2i(5, 1)), "res://art/tiles_kiln.tres")
+	var result: BitKilnBaker.Result = await library.bake(r)
+	var sums := {}
+	for path in result.files:
+		sums[path] = FileAccess.get_md5(path)
+	await library.bake(r)
+	for path: String in sums:
+		check(FileAccess.get_md5(path) == sums[path], "%s is untouched" % path.get_file())
+
+	# What a TileSet or SpriteFrames got by hand survives new pixels, as long as the tiles stay the same.
+	var path := "res://baked/art/tiles/tiles_tiles.tres"
+	var tiles := load(path) as TileSet
+	tiles.add_physics_layer()
+	tiles.get_source(0).get_tile_data(Vector2i(1, 0), 0).add_collision_polygon(0)
+	ResourceSaver.save(tiles, path)
+	reimport("res://art/tiles.png", solid(20, 4, Color.BLUE))
+	await wait(40)
+	check(_pixel("res://baked/art/tiles/tiles.png", 0, 0).is_equal_approx(Color.BLUE), "new pixels are baked")
+	tiles = load(path)
+	check(tiles.get_source(0).get_tile_data(Vector2i(1, 0), 0).get_collision_polygons_count(0) == 1, "and the tiles keep their collision shapes")
+
+	# Changes still get through.
+	r.outputs[1].fps = 5.0
+	r.outputs[2].terrain_name = "grass"
+	await library.bake(r)
+	check((load("res://baked/art/tiles/tiles_frames.tres") as SpriteFrames).get_animation_speed(&"default") == 5.0, "a new speed is written")
+	check((load(path) as TileSet).get_terrain_name(0, 0) == "grass", "a new terrain name is written")
+	r.outputs[1].skip_empty = false
+	await library.bake(r)
+	check((load("res://baked/art/tiles/tiles_frames.tres") as SpriteFrames).get_frame_count(&"default") == 48, "a new frame count is written")
+
+	# Two animations can't share a name.
+	r = add_recipe(recipe([five], [], [BitKilnOutput.create(K.COLOR, "res://names/{name}.png"), BitKilnOutput.create(K.SPRITE_FRAMES, "res://names/{name}.tres")],
+		Vector2i(5, 2)), "res://art/names_kiln.tres")
+	r.outputs[1].animations = BitKilnOutput.Animations.PER_ROW
+	r.outputs[1].animation_names = ["walk", "walk"]
+	result = await library.bake(r)
+	check(not result.ok, "two rows with one name are an error, not one long animation")
