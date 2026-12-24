@@ -45,3 +45,28 @@ func run() -> void:
 	r.outputs[1].animation_names = ["walk", "walk"]
 	result = await library.bake(r)
 	check(not result.ok, "two rows with one name are an error, not one long animation")
+
+	# Deleted files come back, even while something still holds the resource.
+	var held := [load(path), load("res://baked/art/tiles/tiles_frames.tres")]
+	DirAccess.remove_absolute(path)
+	DirAccess.remove_absolute("res://baked/art/tiles/tiles_frames.tres")
+	r = load("res://art/tiles_kiln.tres")
+	await library.bake(r)
+	check(FileAccess.file_exists(path) and FileAccess.file_exists("res://baked/art/tiles/tiles_frames.tres") and held.size() == 2,
+		"deleted Tile Sets and Sprite Frames are written again")
+
+	# After a move, the resources name the PNG's new path.
+	ProjectSettings.set_setting(BitKilnOutput.SETTING_LAYOUT, BitKilnOutput.Layout.NEXT_TO_SOURCE)
+	await library.bake(r)
+	check("res://art/tiles_baked.png" in FileAccess.get_file_as_string("res://art/tiles_baked_frames.tres"), "moved Sprite Frames point at the moved PNG")
+	ProjectSettings.set_setting(BitKilnOutput.SETTING_LAYOUT, BitKilnOutput.DEFAULT_LAYOUT)
+
+	# A terrain made by hand on a plain Tile Set.
+	r = add_recipe(recipe([five], [], [BitKilnOutput.create(K.COLOR, "res://plain/{name}.png"), BitKilnOutput.create(K.TILE_SET, "res://plain/{name}.tres")],
+		Vector2i(5, 1)), "res://art/plain_kiln.tres")
+	await library.bake(r)
+	tiles = load("res://plain/tiles.tres")
+	tiles.add_terrain_set()
+	ResourceSaver.save(tiles, "res://plain/tiles.tres")
+	await library.bake(r)
+	check((load("res://plain/tiles.tres") as TileSet).get_terrain_sets_count() == 1, "a terrain added by hand stays")

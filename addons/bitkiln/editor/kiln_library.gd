@@ -344,15 +344,11 @@ func _save_canvas_texture(spec: Dictionary) -> String:
 	if texture == null:
 		texture = CanvasTexture.new()
 		texture.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	if texture.diffuse_texture == diffuse and texture.normal_texture == normal:
+	if texture.diffuse_texture == diffuse and texture.normal_texture == normal and _is_current(path, [spec.diffuse, spec.normal]):
 		return ""
 	texture.diffuse_texture = diffuse
 	texture.normal_texture = normal
-	var error := ResourceSaver.save(texture, path)
-	if error != OK:
-		return "Couldn't save %s: %s." % [path, error_string(error)]
-	EditorInterface.get_resource_filesystem().update_file(path)
-	return ""
+	return _save_resource(texture, path)
 
 
 func _save_sprite_frames(spec: Dictionary) -> String:
@@ -378,7 +374,7 @@ func _save_sprite_frames(spec: Dictionary) -> String:
 				regions.append(Rect2(Vector2(Vector2i(index % grid.x, index / grid.x) * size), Vector2(size)))
 		animations[animation] = regions
 	if frames != null and _same_frames(frames, texture, animations, spec):
-		return ""
+		return "" if _is_current(path, [spec.texture]) else _save_resource(frames, path)
 	if frames == null:
 		frames = SpriteFrames.new()
 	# Rebuilt in place, so scenes using it keep working.
@@ -393,7 +389,19 @@ func _save_sprite_frames(spec: Dictionary) -> String:
 			atlas.atlas = texture
 			atlas.region = region
 			frames.add_frame(animation, atlas)
-	var error := ResourceSaver.save(frames, path)
+	return _save_resource(frames, path)
+
+
+## Whether the file at [param path] is there and names [param textures] by where they are now.
+## (A deleted file's resource can live on in an open scene, and a moved texture's old path
+## in the file only works while its UID is known.)
+static func _is_current(path: String, textures: Array) -> bool:
+	var text := FileAccess.get_file_as_string(path) if FileAccess.file_exists(path) else ""
+	return textures.all(func(texture: String) -> bool: return '"%s"' % texture in text)
+
+
+static func _save_resource(resource: Resource, path: String) -> String:
+	var error := ResourceSaver.save(resource, path)
 	if error != OK:
 		return "Couldn't save %s: %s." % [path, error_string(error)]
 	EditorInterface.get_resource_filesystem().update_file(path)
@@ -436,7 +444,7 @@ func _save_tile_set(spec: Dictionary) -> String:
 	# Rebuilt in place (one atlas source, one terrain set), so TileMaps using it keep working.
 	var tile_set := ResourceLoader.load(path) as TileSet if ResourceLoader.exists(path) else null
 	if tile_set != null and _same_tiles(tile_set, texture, spec):
-		return ""
+		return "" if _is_current(path, [spec.texture]) else _save_resource(tile_set, path)
 	if tile_set == null:
 		tile_set = TileSet.new()
 	tile_set.tile_size = size
@@ -467,11 +475,7 @@ func _save_tile_set(spec: Dictionary) -> String:
 			for bit: int in _PEERING:
 				if masks[index] & bit:
 					data.set_terrain_peering_bit(_PEERING[bit], 0)
-	var error := ResourceSaver.save(tile_set, path)
-	if error != OK:
-		return "Couldn't save %s: %s." % [path, error_string(error)]
-	EditorInterface.get_resource_filesystem().update_file(path)
-	return ""
+	return _save_resource(tile_set, path)
 
 
 ## Whether cell [param index] of a Tile Set output gets a tile.
@@ -488,7 +492,7 @@ static func _same_tiles(tile_set: TileSet, texture: Texture2D, spec: Dictionary)
 	var source := tile_set.get_source(0) as TileSetAtlasSource if tile_set.has_source(0) else null
 	if source == null or tile_set.get_source_count() != 1 or tile_set.tile_size != spec.frame_size \
 			or source.texture != texture or source.texture_region_size != spec.frame_size \
-			or tile_set.get_terrain_sets_count() != (1 if terrain else 0):
+			or (terrain and tile_set.get_terrain_sets_count() != 1):
 		return false
 	if terrain and (tile_set.get_terrain_set_mode(0) != TileSet.TERRAIN_MODE_MATCH_CORNERS_AND_SIDES
 			or tile_set.get_terrains_count(0) != 1 or tile_set.get_terrain_name(0, 0) != spec.terrain_name
