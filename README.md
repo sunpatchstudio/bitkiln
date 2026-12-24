@@ -909,12 +909,16 @@ your Godot and BitKiln versions. For anything else, email
 
 ## Running the tests
 
-The tests in `tests/` run headless against a throwaway project:
+The tests in `tests/` run headless against a throwaway project with its own home folder, so they
+don't touch the repository, your editor settings or any game's saves:
 
 ```sh
 tests/run.sh /path/to/godot            # every test
 tests/run.sh /path/to/godot test_paint_ops
 ```
+
+`test_*.gd` run as scripts; `editor_*.gd` run inside a headless editor with the plugin on. Bake
+Material's rendering, the docks' look and mouse input need a window, so no test covers them.
 
 ## License
 
