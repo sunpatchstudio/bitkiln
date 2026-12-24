@@ -18,8 +18,9 @@ var _recipe_paths := PackedStringArray()
 var _fingerprints := ConfigFile.new() # recipe path -> fingerprint of the last successful bake
 var _errors := {} # recipe path -> true when its last bake failed
 var _recipe_files := {} # resource path -> [modified time, is a recipe]
-var _cascade := {} # recipes baked automatically this frame: each bakes once, so chains can't loop
-var _cascade_queued := false
+## PNG just written and about to be reimported -> the recipes that led to it, one feeding the
+## next. A recipe isn't baked again by a file it had a part in, so chains can't loop.
+var _written_by := {}
 
 
 func _init() -> void:
@@ -73,7 +74,8 @@ func get_status(recipe: BitKilnRecipe) -> Status:
 
 ## Bakes [param recipe], imports the files it wrote and builds its CanvasTexture, SpriteFrames
 ## and TileSet outputs. When it creates folders, it waits for a filesystem scan: await it.
-func bake(recipe: BitKilnRecipe) -> BitKilnBaker.Result:
+## [param chain] is the recipes whose outputs led to this bake, when it's an automatic one.
+func bake(recipe: BitKilnRecipe, chain := PackedStringArray()) -> BitKilnBaker.Result:
 	# Files written last time whose place changed (a new output layout, a renamed source or
 	# output) are moved there first, with their import settings and UIDs, so scenes and
 	# resources using them keep working.
@@ -98,6 +100,7 @@ func bake(recipe: BitKilnRecipe) -> BitKilnBaker.Result:
 	for path in result.written:
 		if path.get_extension() == "png": # GIFs aren't imported
 			to_import.append(path)
+			_written_by[path] = chain + PackedStringArray([recipe.resource_path])
 	for k in range(1, moved.size(), 2):
 		if moved[k].get_extension() != "tres" and not moved[k] in to_import:
 			to_import.append(moved[k])
@@ -164,25 +167,20 @@ func _scan(imported: PackedStringArray) -> void:
 
 
 ## Called with the files the editor just reimported: recipes with auto bake on that use
-## one of them bake again (once per frame at most, so chains of recipes can't loop).
+## one of them bake again, unless that file is their own doing (see [member _written_by]).
 func on_resources_reimported(paths: PackedStringArray) -> void:
-	var changed := {}
+	var chains := {} # changed file -> the recipes that led to it; none when it changed by hand
 	for path in paths:
-		changed[path] = true
+		chains[path] = _written_by.get(path, PackedStringArray())
+		_written_by.erase(path)
 	for recipe_path in _recipe_paths:
-		if _cascade.has(recipe_path):
-			continue
 		var recipe := load_recipe(recipe_path)
 		if recipe == null or not recipe.auto_bake:
 			continue
 		for dependency in dependencies(recipe):
-			if changed.has(dependency):
-				_cascade[recipe_path] = true
-				_bake_later.call_deferred(recipe_path)
+			if chains.has(dependency) and not recipe_path in chains[dependency]:
+				_bake_later.call_deferred(recipe_path, chains[dependency])
 				break
-	if not _cascade_queued and not _cascade.is_empty():
-		_cascade_queued = true
-		_clear_cascade.call_deferred()
 
 
 ## Files [param recipe]'s result depends on: its source and every texture its ops use.
@@ -258,18 +256,13 @@ func _outputs_exist(recipe: BitKilnRecipe) -> bool:
 	return true
 
 
-func _bake_later(recipe_path: String) -> void:
+func _bake_later(recipe_path: String, chain: PackedStringArray) -> void:
 	# Deferred calls run while the editor flushes its message queue, where reimporting the
 	# outputs can't show its progress dialog: bake on the next frame instead.
 	await (Engine.get_main_loop() as SceneTree).process_frame
 	var recipe := load_recipe(recipe_path)
 	if recipe != null and get_status(recipe) != Status.BAKED:
-		await bake(recipe)
-
-
-func _clear_cascade() -> void:
-	_cascade_queued = false
-	_cascade.clear()
+		await bake(recipe, chain)
 
 
 func _save_canvas_texture(spec: Dictionary) -> String:
