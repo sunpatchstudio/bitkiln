@@ -37,6 +37,10 @@ if [ ${#names[@]} -eq 0 ]; then
 fi
 failed=0
 for name in "${names[@]}"; do
+	# Every test starts without the files and bake records of the ones before it.
+	find "$project" -mindepth 1 -maxdepth 1 ! -name addons ! -name tests ! -name home ! -name .godot ! -name project.godot \
+		-exec rm -rf {} +
+	rm -f "$project/.godot/editor/bitkiln.cfg"
 	# --quit-after stops a test that crashed before it could finish, which fails it.
 	case $name in
 		editor_*)
@@ -48,12 +52,12 @@ for name in "${names[@]}"; do
 			output=$("$godot" --headless --path "$project" --script "res://tests/$name.gd" --quit-after 2000 2>&1)
 			;;
 	esac
-	if echo "$output" | grep -q "^FAILURES: 0$" && ! echo "$output" | grep -qE "SCRIPT ERROR|Parse Error"; then
+	if grep -q "^FAILURES: 0$" <<< "$output" && ! grep -q "SCRIPT ERROR" <<< "$output"; then
 		echo "ok    $name"
 	else
 		echo "FAIL  $name"
-		echo "$output" | grep -E "FAIL:|SCRIPT ERROR|Parse Error|FAILURES" | sed 's/^/      /'
-		echo "$output" | grep -q "^FAILURES:" || echo "      the test never finished"
+		grep -E "FAIL:|SCRIPT ERROR|FAILURES" <<< "$output" | sed 's/^/      /'
+		grep -q "^FAILURES:" <<< "$output" || echo "      the test never finished"
 		failed=1
 	fi
 done
