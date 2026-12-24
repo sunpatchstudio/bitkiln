@@ -17,8 +17,8 @@ enum Status { NEVER, BAKED, STALE, ERROR }
 var _recipe_paths := PackedStringArray()
 var _fingerprints := ConfigFile.new() # recipe path -> fingerprint of the last successful bake
 var _errors := {} # recipe path -> true when its last bake failed
-## Recipe path -> the edit signature of what was loaded while a file it uses was missing, or ""
-## when that had edits already. Until it's complete again (see _check_complete()).
+## Recipe path -> how it was loaded while a file it uses was missing, until it's complete
+## again (see _check_complete()).
 var _incomplete := {}
 var _recipe_files := {} # resource path -> [modified time, is a recipe]
 ## PNG just written and about to be reimported -> its [Chain]: how one change led to it.
@@ -82,35 +82,41 @@ func load_recipe(path: String) -> BitKilnRecipe:
 
 ## Why the recipe at [param path] can't be baked now, or "". A file it uses may be missing;
 ## once it's back, the recipe in memory still lacks what the editor loaded it without, so it's
-## loaded again, unless it has unsaved edits: those are never thrown away.
+## loaded again, unless it has unsaved edits. Those are never thrown away, and what it lacks
+## can't be told from what was edited, so then it waits until it's saved.
 func _check_complete(path: String) -> String:
-	var problem := BitKilnBaker.load_problem(path)
-	if not problem.is_empty():
+	var problems := BitKilnBaker.load_problems(path)
+	var shown := ResourceLoader.load(path) as BitKilnRecipe if not problems.is_empty() or _incomplete.has(path) else null
+	if not problems.is_empty():
 		if not _incomplete.has(path):
-			_incomplete[path] = _signature(ResourceLoader.load(path))
-			if _incomplete[path] != _signature(ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE_DEEP)):
-				_incomplete[path] = "" # it isn't just what the file gives now
-		return problem + " Put it back, or pick another one and save the recipe."
+			_incomplete[path] = {"file": problems.keys()[0], "edited": shown == null or not _is_saved(shown), "checked": ""}
+			_incomplete[path].signature = _signature(shown)
+		return problems.values()[0] + " Put it back, or pick another one and save the recipe."
 	if not _incomplete.has(path):
 		return ""
-	var shown := ResourceLoader.load(path) as BitKilnRecipe
-	var saved := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE_DEEP) as BitKilnRecipe
-	if _signature(shown) != _signature(saved):
-		if _signature(shown) == _incomplete[path]:
-			_reload(path, {})
-		else:
-			var has := dependencies(shown)
-			for file in dependencies(saved):
-				if not file in has:
-					return "%s was opened while %s was missing, and has unsaved changes. Set it again and save the recipe." % [path.get_file(), file]
-			if shown.ops.size() < saved.ops.size():
-				return "%s was opened while an op's file was missing, and has unsaved changes. Add the op again and save the recipe." % path.get_file()
+	var state: Dictionary = _incomplete[path]
+	var now := "%s %d" % [_signature(shown), FileAccess.get_modified_time(path)]
+	if state.checked != now: # loading a copy is slow: only when something changed
+		if not _is_saved(shown):
+			if state.edited or _signature(shown) != state.signature:
+				state.checked = now
+			else:
+				_reload(path, {})
+	if state.checked == now:
+		return "%s was opened while %s was missing, and has unsaved changes. Check that it's still used, then save the recipe." \
+			% [path.get_file(), state.file]
 	_incomplete.erase(path)
 	return ""
 
 
-static func _signature(recipe: Resource) -> String:
-	return BitKilnBaker.edit_signature(recipe) if recipe is BitKilnRecipe else ""
+static func _signature(recipe: BitKilnRecipe) -> String:
+	return BitKilnBaker.recipe_signature(recipe) if recipe != null else ""
+
+
+## Whether [param recipe] is just what its file gives now.
+static func _is_saved(recipe: BitKilnRecipe) -> bool:
+	var saved := ResourceLoader.load(recipe.resource_path, "", ResourceLoader.CACHE_MODE_IGNORE_DEEP) as BitKilnRecipe
+	return _signature(recipe) == _signature(saved)
 
 
 ## Loads the resource at [param path] again, into the object everyone holds, after the
@@ -140,7 +146,7 @@ func get_status(recipe: BitKilnRecipe) -> Status:
 ## and TileSet outputs. When it creates folders, it waits for a filesystem scan: await it.
 ## [param chain] is what led to this bake, when it's an automatic one.
 func bake(recipe: BitKilnRecipe, chain := Chain.new()) -> BitKilnBaker.Result:
-	await _restore_files(recipe)
+	var restored := await _restore_files(recipe.resource_path)
 	var problem := _check_complete(recipe.resource_path)
 	if problem.is_empty():
 		problem = _lost_source(recipe)
@@ -177,6 +183,7 @@ func bake(recipe: BitKilnRecipe, chain := Chain.new()) -> BitKilnBaker.Result:
 		if move_file(old_path, new_path):
 			moved.append_array([old_path, new_path])
 	var result := BitKilnBaker.bake(recipe, relocate, [], _fingerprints.get_value("sums", recipe.resource_path, {}))
+	result.warnings.append_array(restored)
 	for old_path in old_files:
 		if not old_path in result.files and not old_path in moved and FileAccess.file_exists(old_path):
 			result.warnings.append("%s isn't written any more; delete it if nothing uses it." % old_path)
@@ -230,29 +237,38 @@ func bake(recipe: BitKilnRecipe, chain := Chain.new()) -> BitKilnBaker.Result:
 		if not error.is_empty():
 			result.errors.append(error)
 	var path := recipe.resource_path
+	if not path.is_empty(): # also when another output failed: these were written
+		var sums: Dictionary = _fingerprints.get_value("sums", path, {})
+		for file in result.files:
+			if file.get_extension() == "png" and FileAccess.file_exists(file):
+				sums[file] = FileAccess.get_md5(file)
+		_fingerprints.set_value("sums", path, sums)
 	if result.ok:
 		_errors.erase(path)
 		if not path.is_empty():
 			_fingerprints.set_value("fingerprints", path, fingerprint)
 			_fingerprints.set_value("outputs", path, result.files)
 			_fingerprints.set_value("keys", path, result.keys)
-			var sums := {}
-			for file in result.files:
-				if file.get_extension() == "png":
-					sums[file] = FileAccess.get_md5(file)
-			_fingerprints.set_value("sums", path, sums)
 			_fingerprints.save(_cache_path())
 	else:
 		_errors[path] = true
+		_fingerprints.save(_cache_path())
 	baked.emit(path, result)
 	return result
 
 
 ## Brings back what can be before a bake: images that were replaced by a real one since their
 ## import failed, and palettes the recipe makes itself, written by outputs that leave out the
-## ops reading them.
-func _restore_files(recipe: BitKilnRecipe) -> void:
-	var problems := BitKilnBaker.load_problems(recipe.resource_path)
+## ops reading them. Returns what it did, for the log.
+func _restore_files(path: String) -> PackedStringArray:
+	var done := PackedStringArray()
+	var problems := BitKilnBaker.load_problems(path)
+	if problems.is_empty():
+		return done
+	# As its file has it: the one in memory may lack its source too.
+	var recipe := ResourceLoader.load(path, "", ResourceLoader.CACHE_MODE_IGNORE_DEEP) as BitKilnRecipe
+	if recipe == null:
+		return done
 	var again := PackedStringArray()
 	var makers: Array[BitKilnOutput] = []
 	for file: String in problems:
@@ -264,7 +280,7 @@ func _restore_files(recipe: BitKilnRecipe) -> void:
 			continue
 		var maker := _maker(recipe, file)
 		if maker == null:
-			return # something else is missing: what they'd make could be wrong
+			return done # something else is missing: what they'd make could be wrong
 		makers.append(maker)
 	if not again.is_empty() and not EditorInterface.get_resource_filesystem().is_scanning():
 		EditorInterface.get_resource_filesystem().reimport_files(again)
@@ -272,6 +288,9 @@ func _restore_files(recipe: BitKilnRecipe) -> void:
 		var made := BitKilnBaker.bake(recipe, Callable(), makers)
 		if made.ok:
 			await _scan(made.written)
+			for file in made.written:
+				done.append("%s was missing; made it again." % file)
+	return done
 
 
 ## The output of [param recipe] that writes [param file] without some of the ops, or null.

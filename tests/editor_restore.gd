@@ -116,3 +116,46 @@ func run() -> void:
 	solid(4, 4, Color.BLUE).save_png("res://art/lfs.png")
 	result = await library.bake(library.load_recipe("res://art/lfs_kiln.tres"))
 	check(result.ok and _pixel("res://out/lfs.png", 1, 1).is_equal_approx(Color.BLUE), "the real image bakes: %s" % str(result.errors))
+
+	# Edits, and a lost file that isn't a texture.
+	var dark := Gradient.new()
+	dark.set_color(0, Color.RED)
+	dark.set_color(1, Color.RED)
+	ResourceSaver.save(dark, "res://art/map.tres")
+	dark.take_over_path("res://art/map.tres")
+	var map := BitKilnGradientMap.new()
+	map.gradient = dark
+	await library.bake(add_recipe(recipe([art], [map], [BitKilnOutput.create(K.COLOR, "res://out/g.png")]), "res://art/g_kiln.tres"))
+	copy_text("res://art/g_kiln.tres", "res://art/g2_kiln.tres", {"art/map.tres": "art/map2.tres"})
+	library.add_recipe_path("res://art/g2_kiln.tres")
+	var g: BitKilnRecipe = library.load_recipe("res://art/g2_kiln.tres")
+	(g.ops[0] as BitKilnGradientMap).normalize = false
+	DirAccess.copy_absolute("res://art/map.tres", "res://art/map2.tres")
+	result = await library.bake(g)
+	check(not result.ok and _pixel("res://out/g.png", 0, 0).is_equal_approx(Color.RED), "a lost gradient under unsaved edits stops the bake")
+
+	# A texture written again while another file is missing isn't an edit (a branch switch does it).
+	var b2 := await import_png("res://art/w2.png", solid(4, 4, Color.WHITE))
+	add_recipe(recipe([art, b2], [swap], [BitKilnOutput.create(K.COLOR, "{dir}/alt/{name}.png")]), "res://art/w_kiln.tres")
+	copy_text("res://art/w_kiln.tres", "res://art/w3_kiln.tres", {"art/w2.png": "art/w3.png"})
+	library.add_recipe_path("res://art/w3_kiln.tres")
+	var w: BitKilnRecipe = library.load_recipe("res://art/w3_kiln.tres")
+	await get_tree().create_timer(1.1).timeout
+	reimport("res://art/pal.png", two)
+	await import_png("res://art/w3.png", solid(4, 4, Color.WHITE))
+	result = await library.bake(w)
+	check(result.ok, "touched files aren't unsaved changes: %s" % str(result.errors))
+
+	# Looking at the list stays quick while an edited recipe waits to be saved.
+	var started := Time.get_ticks_usec()
+	for i in 50:
+		library.get_status(g)
+	check(Time.get_ticks_usec() - started < 250000, "checking 50 times takes %d ms" % ((Time.get_ticks_usec() - started) / 1000))
+
+	# Other image types.
+	solid(4, 4, Color.GREEN).save_png("res://art/bits.png")
+	put("res://art/bits.png.import", '[remap]\n\nimporter="bitmap"\ntype="BitMap"\n')
+	await rescan()
+	copy_text("res://art/a_kiln.tres", "res://art/bits_kiln.tres", {"art/a.png": "art/bits.png", "out/a.png": "out/bits.png"})
+	result = await library.bake(library.load_recipe("res://art/bits_kiln.tres"))
+	check(not result.ok, "a source imported as a BitMap doesn't bake")

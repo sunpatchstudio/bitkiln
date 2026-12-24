@@ -38,15 +38,19 @@ func _init() -> void:
 	before = FileAccess.get_md5("res://art/hero_palette.png")
 	check(not r.bake().ok and FileAccess.get_md5("res://art/hero_palette.png") == before, "nor a palette its ops read")
 
-	# Nor while the op is off or left out: it's still made by hand. One that already holds
-	# what the output writes is fine.
+	# Nor while the op is off: it's still made by hand. One that already holds what the output
+	# writes is fine, and so is an output set up to make it, by leaving the op out.
 	var own := BitKilnOutput.create(K.PALETTE, "{dir}/{name}_palette.png")
-	own.skip_ops.assign([swap])
 	r.outputs.assign([own])
-	check(not r.bake().ok, "nor one whose op the output leaves out")
-	own.skip_ops.clear()
 	swap.enabled = false
 	check(not r.bake().ok and FileAccess.get_md5("res://art/hero_palette.png") == before, "nor one whose op is off")
 	solid(1, 1, Color.WHITE).save_png("res://art/hero_palette.png")
 	check(r.bake().ok, "the same palette again is no loss")
+	solid(1, 1, Color.PURPLE).save_png("res://art/hero_palette.png")
+	own.path = "{dir}/Hero_Palette.png"
+	check(not r.bake().ok, "whatever the case of its name")
+	own.path = "{dir}/{name}_palette.png"
+	own.skip_ops.assign([swap])
+	swap.enabled = true
+	check(r.bake().ok, "an output that leaves the op out makes the palette, in build scripts too")
 	finish()

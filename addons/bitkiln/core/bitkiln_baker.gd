@@ -136,8 +136,8 @@ static func run(recipe: BitKilnRecipe, op_count := -1, source_index := 0, skip: 
 ## [code]index[/code] being its place in [member Result.files]; the editor uses it to move
 ## a file whose path changed, so references to it keep working.
 ## [param only], when it isn't empty, is the outputs to write. [param sums] is what the recipe
-## wrote before, path -> MD5: a palette or texture its ops read is only replaced when it's
-## still that, not when it was made or changed by hand.
+## wrote before, path -> MD5: a palette or texture its ops read isn't replaced when it was
+## made or changed by hand.
 static func bake(recipe: BitKilnRecipe, before_save := Callable(), only: Array[BitKilnOutput] = [], sums := {}) -> Result:
 	var result := Result.new()
 	if recipe.outputs.is_empty():
@@ -229,7 +229,6 @@ static func _output_key(recipe: BitKilnRecipe, output: BitKilnOutput, source_pat
 static func _write_outputs(recipe: BitKilnRecipe, outputs: Array[BitKilnOutput], context: BitKilnContext,
 		source_path: String, inputs: Dictionary, seen: Dictionary, result: Result, before_save: Callable, sums: Dictionary) -> void:
 	var written_layers := {} # Kind -> path, for the outputs built from them
-	var read := op_textures(recipe)
 	for output in outputs:
 		if output.kind in [BitKilnOutput.Kind.CANVAS_TEXTURE, BitKilnOutput.Kind.SPRITE_FRAMES, BitKilnOutput.Kind.TILE_SET]:
 			continue
@@ -250,9 +249,8 @@ static func _write_outputs(recipe: BitKilnRecipe, outputs: Array[BitKilnOutput],
 				bytes = palette_image(context.color).save_png_to_buffer()
 			_:
 				bytes = context.get_layer(layer).to_image().save_png_to_buffer()
-		if path in read and FileAccess.file_exists(path) and FileAccess.get_file_as_bytes(path) != bytes \
-				and FileAccess.get_md5(path) != sums.get(path, ""):
-			result.errors.append("An output would overwrite %s, which this recipe's ops read and it didn't write itself. Delete it first if it may be replaced."
+		if _is_hand_made(path, bytes, recipe, output, sums):
+			result.errors.append("An output would overwrite %s, which this recipe's ops read and which wasn't written by it, or was changed since. Delete it first if it may be replaced."
 				% path.get_file())
 			continue
 		seen[path] = true
@@ -310,6 +308,26 @@ static func _write_outputs(recipe: BitKilnRecipe, outputs: Array[BitKilnOutput],
 					"terrain_name": output.terrain_name if not output.terrain_name.is_empty() else path.get_file().get_basename(),
 					"terrain_color": output.terrain_color,
 				})
+
+
+## Whether writing [param bytes] to [param path] would lose a palette or texture made by hand
+## that the recipe's ops read. An output that leaves the reading ops out is set up to make it,
+## so then it's only made by hand when it changed since the recipe wrote it ([param sums]).
+static func _is_hand_made(path: String, bytes: PackedByteArray, recipe: BitKilnRecipe, output: BitKilnOutput, sums: Dictionary) -> bool:
+	if not FileAccess.file_exists(path) or FileAccess.get_file_as_bytes(path) == bytes:
+		return false
+	var read := false
+	var set_up := true
+	for op in recipe.ops:
+		var textures := PackedStringArray()
+		_collect_textures(op, textures, {})
+		for texture in textures:
+			if texture.to_lower() == path.to_lower():
+				read = true
+				set_up = set_up and not output.uses_op(op)
+	if not read or not sums.has(path) and set_up:
+		return false
+	return FileAccess.get_md5(path) != sums.get(path, "")
 
 
 ## Indices (row by row) of [param context]'s frames with no visible pixels.
@@ -441,7 +459,8 @@ static func _find_problems(path: String, problems: Dictionary, seen: Dictionary)
 				importer = import.get_value("remap", "importer", "")
 			if importer.is_empty():
 				problems[file] = "%s uses %s, which isn't imported (is it a real image?)." % [user, file]
-			elif importer in ["keep", "skip"] or importer == "image" and _wants_texture(path, file):
+			elif importer in ["keep", "skip"] or _wants_texture(path, file) \
+					and not ClassDB.is_parent_class(import.get_value("remap", "type", ""), "Texture2D"):
 				problems[file] = "%s uses %s, which isn't imported as a texture; change that in the Import dock." % [user, file]
 
 
@@ -454,7 +473,7 @@ static func _compiles(script: Script) -> bool:
 	return not tool or script.can_instantiate() or script.is_abstract()
 
 
-## Whether the text resource at [param path] uses [param file] as a texture, not as an [Image].
+## Whether the text resource at [param path] uses [param file] as a texture, not as an [Image] or something else.
 static func _wants_texture(path: String, file: String) -> bool:
 	for line in FileAccess.get_file_as_string(path).split("\n"):
 		if line.begins_with("[ext_resource") and 'path="%s"' % file in line:
@@ -473,6 +492,12 @@ static func _input_files(recipe: BitKilnRecipe) -> Dictionary:
 		if texture != null and not texture.resource_path.is_empty():
 			inputs[texture.resource_path.to_lower()] = "source image"
 	return inputs
+
+
+## Changes whenever the recipe itself is edited, and only then: files it uses count by their
+## path. Tells whether a recipe in memory is what its file holds.
+static func recipe_signature(recipe: BitKilnRecipe) -> String:
+	return _describe(recipe, false, false).md5_text()
 
 
 ## [code]""[/code] when [param path] can be written.
@@ -526,12 +551,14 @@ static func _save_bytes(bytes: PackedByteArray, path: String, result: Result) ->
 	return true
 
 
-static func _describe(value: Variant, hash_files: bool) -> String:
+static func _describe(value: Variant, hash_files: bool, look_at_files := true) -> String:
 	if value is Resource:
 		var resource := value as Resource
 		var path := resource.resource_path
 		var own_file := not path.is_empty() and not "::" in path and not resource is BitKilnRecipe
 		if own_file and (not path.get_extension() in ["tres", "res"] or resource is ImageTexture):
+			if not look_at_files:
+				return path
 			# An image, a palette, a shader: its contents count.
 			return "%s#%s" % [path, FileAccess.get_md5(path) if hash_files else str(FileAccess.get_modified_time(path))]
 		# Resources saved as their own file (an op, a material) can use other files in turn.
@@ -542,18 +569,18 @@ static func _describe(value: Variant, hash_files: bool) -> String:
 		for property in resource.get_property_list():
 			if property.usage & PROPERTY_USAGE_STORAGE == 0 or property.name in _IGNORED_PROPERTIES:
 				continue
-			if resource is BitKilnRecipe and property.name == "auto_bake":
+			if resource is BitKilnRecipe and property.name == "auto_bake" and look_at_files:
 				continue
-			text += "\n%s=%s" % [property.name, _describe(resource.get(property.name), hash_files)]
+			text += "\n%s=%s" % [property.name, _describe(resource.get(property.name), hash_files, look_at_files)]
 		return text
 	if value is Array:
 		var items := PackedStringArray()
 		for item: Variant in value:
-			items.append(_describe(item, hash_files))
+			items.append(_describe(item, hash_files, look_at_files))
 		return "[%s]" % ", ".join(items)
 	if value is Dictionary:
 		var entries := PackedStringArray()
 		for key: Variant in value:
-			entries.append("%s: %s" % [var_to_str(key), _describe(value[key], hash_files)])
+			entries.append("%s: %s" % [var_to_str(key), _describe(value[key], hash_files, look_at_files)])
 		return "{%s}" % ", ".join(entries)
 	return var_to_str(value)

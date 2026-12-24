@@ -34,3 +34,26 @@ func run() -> void:
 		reimport("res://art/h_palette.png", solid(1, 1, Color.PURPLE))
 		result = await library.bake(r)
 		check(not result.ok and _pixel("res://art/h_palette.png", 0, 0).is_equal_approx(Color.PURPLE), "one changed by hand is kept, the op %s" % ("on" if enabled else "off"))
+
+	# Source and palette both gone when the recipe was opened, then the source comes back.
+	swap.enabled = true
+	reimport("res://art/h.png", solid(4, 4, Color.RED))
+	solid(4, 4, Color.BLUE).save_png("res://out/k.png")
+	var text := RegEx.create_from_string(' uid="[^"]*"').sub(FileAccess.get_file_as_string("res://art/h_kiln.tres"), "", true)
+	var file := FileAccess.open("res://art/k_kiln.tres", FileAccess.WRITE)
+	file.store_string(text.replace("art/h.png", "art/k.png").replace("art/h_palette.png", "art/k_palette.png"))
+	file.close()
+	library.add_recipe_path("res://art/k_kiln.tres")
+	var k: BitKilnRecipe = library.load_recipe("res://art/k_kiln.tres")
+	await import_png("res://art/k.png", solid(4, 4, Color.RED))
+	result = await library.bake(k)
+	check(result.ok and _pixel("res://art/k_palette.png", 0, 0).is_equal_approx(Color.RED) and _pixel("res://out/k.png", 0, 0).is_equal_approx(Color.BLUE),
+		"the palette is made from the source, not from a blank canvas: %s" % str(result.errors))
+	check("k_palette.png" in "".join(result.warnings), "and the log says it was made")
+
+	# A renamed recipe has no records, and still knows its palette.
+	DirAccess.rename_absolute("res://art/k_kiln.tres", "res://art/k2_kiln.tres")
+	library.add_recipe_path("res://art/k2_kiln.tres")
+	reimport("res://art/k.png", solid(4, 4, Color.YELLOW))
+	result = await library.bake(library.load_recipe("res://art/k2_kiln.tres"))
+	check(result.ok and _pixel("res://art/k_palette.png", 0, 0).is_equal_approx(Color.YELLOW), "a renamed recipe makes its palette again: %s" % str(result.errors))
