@@ -90,6 +90,16 @@ func run() -> void:
 	check((load("res://plain/auto.tres") as TileSet).get_terrain_sets_count() == 0, "a removed Autotile takes its terrain along")
 	check((load("res://plain/auto.tres") as TileSet).get_source(0).get_tile_data(Vector2i(1, 0), 0).get_collision_polygons_count(0) == 1, "and leaves the collision shapes")
 
+	# A second terrain set, added by hand next to the Autotile's.
+	r = add_recipe(recipe([five], [BitKilnAutotile.new()], [BitKilnOutput.create(K.COLOR, "res://plain/more.png"), BitKilnOutput.create(K.TILE_SET, "res://plain/more.tres")],
+		Vector2i(5, 1)), "res://art/more_kiln.tres")
+	await library.bake(r)
+	var more := load("res://plain/more.tres") as TileSet
+	more.add_terrain_set()
+	ResourceSaver.save(more, "res://plain/more.tres")
+	await library.bake(r)
+	check((load("res://plain/more.tres") as TileSet).get_terrain_sets_count() == 2, "a terrain set added by hand stays next to the Autotile's")
+
 	# Binary resources follow a moved PNG, and are left alone otherwise.
 	r = add_recipe(recipe([five], [], [BitKilnOutput.create(K.COLOR, "res://bin/a.png"), BitKilnOutput.create(K.SPRITE_FRAMES, "res://bin/a.res")]), "res://art/bin_kiln.tres")
 	await library.bake(r)

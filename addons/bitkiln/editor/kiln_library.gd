@@ -628,7 +628,7 @@ static func _same_tiles(tile_set: TileSet, texture: Texture2D, spec: Dictionary)
 	var source := tile_set.get_source(0) as TileSetAtlasSource if tile_set.has_source(0) else null
 	if source == null or tile_set.get_source_count() != 1 or tile_set.tile_size != spec.frame_size \
 			or source.texture != texture or source.texture_region_size != spec.frame_size \
-			or (terrain and tile_set.get_terrain_sets_count() != 1):
+			or (terrain and tile_set.get_terrain_sets_count() < 1):
 		return false
 	if terrain and (tile_set.get_terrain_set_mode(0) != TileSet.TERRAIN_MODE_MATCH_CORNERS_AND_SIDES
 			or tile_set.get_terrains_count(0) != 1 or tile_set.get_terrain_name(0, 0) != spec.terrain_name
