@@ -23,6 +23,7 @@ Runs [BitKilnRecipe](BitKilnRecipe.md)s and writes their outputs.
 | Array[Dictionary] | [output_groups](#method-output_groups)(recipe: [BitKilnRecipe](BitKilnRecipe.md)) static |
 | [Image](https://docs.godotengine.org/en/stable/classes/class_image.html) | [palette_image](#method-palette_image)(buffer: [BitKilnBuffer](BitKilnBuffer.md)) static |
 | PackedStringArray | [planned_files](#method-planned_files)(recipe: [BitKilnRecipe](BitKilnRecipe.md)) static |
+| Dictionary | [planned_keys](#method-planned_keys)(recipe: [BitKilnRecipe](BitKilnRecipe.md)) static |
 | Array[[BitKilnContext](BitKilnContext.md)] | [run](#method-run)(recipe: [BitKilnRecipe](BitKilnRecipe.md), op_count: int = -1, source_index: int = 0, skip: Array[[BitKilnOp](BitKilnOp.md)] = []) static |
 
 ## Constants
@@ -105,6 +106,13 @@ Every distinct color of `buffer`, opaque, darkest first, as a one-row image.
 ### PackedStringArray planned_files(recipe: [BitKilnRecipe](BitKilnRecipe.md)) static
 
 Every file `recipe` writes with its current sources, ops and outputs, in the order [bake()](#method-bake) writes them. Runs the ops, since variants decide the files.
+
+---
+
+<a id="method-planned_keys"></a>
+### Dictionary planned_keys(recipe: [BitKilnRecipe](BitKilnRecipe.md)) static
+
+Like [planned_files()](#method-planned_files), with what each file holds: path -> its `Result.keys` entry.
 
 ---
 

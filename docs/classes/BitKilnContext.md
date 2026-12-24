@@ -36,6 +36,7 @@ Every layer has the same size. [frames](#property-frames) splits them into equal
 | [BitKilnBuffer](BitKilnBuffer.md) | [get_layer](#method-get_layer)(layer_name: StringName) |
 | bool | [has_layer](#method-has_layer)(layer_name: StringName) |
 | String | [join_variant](#method-join_variant)(parent: String, child: String) static |
+| void | [pick_tile_masks](#method-pick_tile_masks)(cells: PackedInt32Array) |
 | void | [remap_frames](#method-remap_frames)(new_frame_size: Vector2i, offset: Vector2i) |
 | void | [repeat_frame](#method-repeat_frame)(count: int) |
 | void | [reset_source_mapping](#method-reset_source_mapping)() |
@@ -181,6 +182,13 @@ Whether there's a layer called `layer_name`.
 ### String join_variant(parent: String, child: String) static
 
 A variant name for `child` made from the `parent` variant: "red_hat".
+
+---
+
+<a id="method-pick_tile_masks"></a>
+### void pick_tile_masks(cells: PackedInt32Array)
+
+For ops that rearrange frames after a [BitKilnAutotile](BitKilnAutotile.md): each tile's neighbour bits follow it. `cells` has the old frame number of every new frame, -1 for an empty one; empty when the frames aren't tiles any more.
 
 ---
 

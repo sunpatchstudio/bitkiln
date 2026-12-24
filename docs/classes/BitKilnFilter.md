@@ -15,7 +15,7 @@ Soft image operations for ops like blur and glow: images as premultiplied float 
 | Array | [nearest_sources](#method-nearest_sources)(sources: PackedByteArray, w: int, h: int, frame: Vector2i) static |
 | Array[PackedFloat32Array] | [smear](#method-smear)(planes: Array[PackedFloat32Array], w: int, h: int, frame: Vector2i, direction: Vector2, length: int) static |
 | float | [step_alpha](#method-step_alpha)(alpha: float, steps: int, dither: bool, x: int, y: int) static |
-| void | [step_planes](#method-step_planes)(planes: Array[PackedFloat32Array], w: int, h: int, steps: int, dither: bool) static |
+| void | [step_planes](#method-step_planes)(planes: Array[PackedFloat32Array], w: int, h: int, steps: int, dither: bool, frame: Vector2i = Vector2i(0, 0)) static |
 | Array[PackedFloat32Array] | [to_planes](#method-to_planes)(buffer: [BitKilnBuffer](BitKilnBuffer.md)) static |
 
 ## Enumerations
@@ -82,9 +82,9 @@ Every plane smeared along `direction` over `length` pixels, trailing behind it (
 ---
 
 <a id="method-step_planes"></a>
-### void step_planes(planes: Array[PackedFloat32Array], w: int, h: int, steps: int, dither: bool) static
+### void step_planes(planes: Array[PackedFloat32Array], w: int, h: int, steps: int, dither: bool, frame: Vector2i = Vector2i(0, 0)) static
 
-Changes every pixel's alpha with [step_alpha()](#method-step_alpha), keeping the color.
+Changes every pixel's alpha with [step_alpha()](#method-step_alpha), keeping the color. The dither pattern starts over in each frame of `frame` size, or only once without one.
 
 ---
 

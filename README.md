@@ -171,7 +171,7 @@ file name without extension), `{recipe}` (the recipe's file name) and `{variant}
 and the variant's name, or nothing). Without a source, `{dir}` and `{name}` come from the recipe
 itself, minus a `_kiln` suffix (`spark_kiln.tres` bakes `spark.png`). The default is
 `{out}{variant}.png`. A recipe never
-overwrites its own source, and files whose bytes didn't change aren't rewritten (so they don't
+overwrites any of its sources or itself, and files whose bytes didn't change aren't rewritten (so they don't
 reimport for nothing).
 
 Each output has an **Ops Used by This Output** checklist in the Inspector. Uncheck ops to leave
@@ -715,7 +715,8 @@ Every output tile is put together from quarters of these (so tiles need an even 
 out in **Columns** (8 by default). Add a **Tile Set** output: it writes a `TileSet` with a
 Match Corners and Sides terrain (named and colored in the output), every tile's peering bits set,
 ready for the TileMap terrain tools. Rebaking rebuilds the same file, so TileMaps using it keep
-working. Keep the frame size after Autotile (no Pad or Extrude) when using the Tile Set output.
+working; while the tiles and terrain stay the same the file isn't touched, so collisions you add to
+it stay too. Picking tiles afterwards (Repack, Split, Canvas) keeps their terrain bits. Keep the frame size after Autotile (no Pad or Extrude) when using the Tile Set output.
 
 ## Editor tools
 
@@ -785,8 +786,8 @@ it picks its colors itself (a Palette output saves them, ready to open here).
 Baking writes the outputs, imports them and builds Canvas Texture, Sprite Frames and Tile Set
 outputs. Recipes with
 `auto_bake` bake again when their source or a texture an op uses (a palette) is reimported, which
-happens whenever you save the file in another program. Chains of recipes bake in turn; each recipe
-bakes at most once per change, so a loop can't run forever.
+happens whenever you save the file in another program. Chains of recipes bake in turn; a recipe isn't
+baked again by a file it had a part in, so a loop can't run forever.
 
 BitKiln remembers what each recipe was last baked from, in the project's editor settings folder
 (`.godot/editor`), and marks recipes whose source, ops or outputs changed since.
@@ -798,7 +799,7 @@ godot --headless --import    # on a fresh checkout: imports assets and registers
 godot --headless --script res://addons/bitkiln/tools/bake_all.gd
 ```
 
-It exits with code 1 if a recipe fails. Canvas Texture, Sprite Frames and Tile Set outputs need the
+It exits with code 1 if a recipe fails or can't be loaded. Canvas Texture, Sprite Frames and Tile Set outputs need the
 editor to import their PNGs first, and Bake Material needs a renderer, so this script skips them.
 
 ### Import checks
@@ -885,6 +886,7 @@ returns a context per variant (see [BitKilnPaletteSwap](docs/classes/BitKilnPale
 | Outlines, shadows or glows are cut off | They have nowhere to go: put a [BitKilnPad](docs/classes/BitKilnPad.md) before them. On sheets, ops stop at frame edges on purpose. |
 | A recipe didn't bake again after I changed the source | `auto_bake` is off, or Godot hasn't reimported the file yet (it does when the editor window regains focus). Click **Bake** to force it. |
 | "the color PNG isn't imported yet; bake again" | A Sprite Frames, Canvas Texture or Tile Set output needs its PNG imported first. Bake once more. |
+| A recipe has a red icon and never bakes | It can't load: an image, op or palette it uses was deleted or moved. The Output panel names the file. |
 | Every recipe shows as changed after cloning the project | Bake records live in `.godot/editor`, which isn't committed. **Bake All Stale** once, or run `addons/bitkiln/tools/bake_all.gd` in CI. |
 | Bake Material does nothing in a build script | It needs a renderer, so `--headless` runs skip it with a warning. Bake it in the editor. |
 | The preview is slow | Large sheets with 4× scalers or RotSprite take a while. Turn those ops off with their **Enabled** switch while tuning the others. |

@@ -11,6 +11,7 @@ What [bake()](#method-bake) did.
 | Array[Dictionary] | [canvas_textures](#property-canvas_textures) | `[]` |
 | PackedStringArray | [errors](#property-errors) | `[]` |
 | PackedStringArray | [files](#property-files) | `[]` |
+| PackedStringArray | [keys](#property-keys) | `[]` |
 | bool | [ok](#property-ok) |  |
 | Array[Dictionary] | [sprite_frames](#property-sprite_frames) | `[]` |
 | Array[Dictionary] | [tile_sets](#property-tile_sets) | `[]` |
@@ -37,6 +38,13 @@ Why files couldn't be written. Empty when the bake worked.
 ### PackedStringArray files = `[]`
 
 Every output file, written or already up to date.
+
+---
+
+<a id="property-keys"></a>
+### PackedStringArray keys = `[]`
+
+What each of [files](#property-files) holds, so a file can be recognized when its path changes: the source's path, the output's kind and its number among those, and the variant, separated by `|`.
 
 ---
 
