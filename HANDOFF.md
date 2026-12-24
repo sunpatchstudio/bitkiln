@@ -12,9 +12,11 @@
 - wallup runs 0.5.3 (exactly 7bd1423), magpie and the boilerplate 0.6.0. No recipe in them changes its pixels.
 - Pixels change only for: 90°/270° Rotate on frames with one odd and one even side; dithered Quantize, Glow or Blur on frames that aren't a multiple of the pattern; one-row palettes with gaps and fewer colors than the base.
 - A recipe whose source, palette or op is missing now fails instead of baking without it. `bake_all` exits with 1 for it, so CI may start failing where it silently baked wrong art.
-- Recipes with ops or materials saved in their own files show as changed once.
+- Recipes with ops or materials saved in their own files show as changed once, and Tile Sets made by Autotile are rewritten once.
 
 ## Known limits
+- A palette a recipe makes for itself has to be committed for `bake_all`: only the editor can make a deleted one again.
+- Saving a recipe while an op's file or palette is missing drops it for good, and the next bake goes without. Only a lost source is noticed.
 - Files are paired by source, output number and variant. Removing the first of two Color outputs while moving the second, or replacing one palette with another, still hands over the old file's UID.
 - A fixed recipe has to be saved before it bakes: the check reads the file.
 - Shader `#include` files don't count as changes.
