@@ -22,6 +22,10 @@ func _init() -> void:
 	swap.palettes.assign([texture(_row([Color.WHITE, Color.BLACK, Color.YELLOW]))])
 	context = BitKilnBaker.run(recipe(sprite, [swap]))[0]
 	check(near(px(context, 1, 0), Color.BLACK) and near(px(context, 2, 0), Color.YELLOW), "a palette without gaps goes by order")
+	swap.base_palette = texture(sprite)
+	swap.palettes.assign([texture(_row([Color.WHITE, Color(0, 0, 0, 0), Color.BLACK, Color(0, 0, 0, 0), Color.YELLOW]))])
+	context = BitKilnBaker.run(recipe(sprite, [swap]))[0]
+	check(near(px(context, 1, 0), Color.BLACK) and near(px(context, 2, 0), Color.YELLOW), "nor do gaps in a palette that has every color")
 	finish()
 
 

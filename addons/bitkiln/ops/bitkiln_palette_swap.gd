@@ -77,12 +77,14 @@ func _mapping(palette: Texture2D, context: BitKilnContext) -> Array:
 		if base_palette == null:
 			context.warn("Palette Swap: %s has one row, so it needs a base palette." % palette.resource_path.get_file())
 			return []
-		# A palette with empty slots lines up with the base slot by slot; one without goes by order.
-		replace = _without_padding(_row(palette, 0))
-		if replace.has(0):
+		# As many colors as the base: they go by order. Fewer, with empty slots between them:
+		# they line up slot by slot.
+		find = BitKilnPalette.load_colors(base_palette, 0)
+		replace = BitKilnPalette.load_colors(palette, 0)
+		var slots := _without_padding(_row(palette, 0))
+		if replace.size() < find.size() and slots.has(0):
 			find = _without_padding(_row(base_palette, 0))
-		else:
-			find = BitKilnPalette.load_colors(base_palette, 0)
+			replace = slots
 	if find.size() != replace.size():
 		context.warn("Palette Swap: %s has %d colors but replaces %d; the extra ones are ignored."
 			% [palette.resource_path.get_file(), replace.size(), find.size()])
